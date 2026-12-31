@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { QRCodeSVG } from 'qrcode.react'
 import { supabase } from '../lib/supabase'
 import { computeBalances, formatPaise } from '../lib/money'
+import { buildGroupCsv, csvFilename, downloadCsv } from '../lib/csv'
 import { useGroupData } from '../lib/useGroupData'
 import { useAuth } from '../components/AuthProvider'
 import { BackLink, ErrorBox, Loading } from '../components/Status'
@@ -75,7 +76,15 @@ export default function Group() {
       <Link to={`/groups/${groupId}/expenses/new`} className="btn block py-4 text-center text-lg">Add expense</Link>
 
       <Link to={`/groups/${groupId}/settle`} className="btn-alt block text-center">Settle up</Link>
-      <Link to={`/groups/${groupId}/activity`} className="btn-alt block text-center">Activity</Link>
+      <div className="flex gap-2">
+        <Link to={`/groups/${groupId}/activity`} className="btn-alt block text-center">Activity</Link>
+        <button type="button" className="btn-alt" disabled={expenses.length === 0 && settlements.length === 0}
+          onClick={() => {
+            const csv = buildGroupCsv(group.name, members, expenses, settlements)
+            downloadCsv(csvFilename(group.name), csv)
+            setMessage('CSV exported')
+          }}>Export CSV</button>
+      </div>
 
       {claims.error && <ErrorBox error={claims.error} onRetry={() => claims.refetch()} />}
       <h2 className="font-bold">Members</h2>
@@ -83,14 +92,14 @@ export default function Group() {
         <div key={m.id} className="card">
           <Link to={`/groups/${groupId}/balance/${m.id}`} className="flex min-h-[44px] items-center justify-between gap-2">
             <span className="min-w-0">{m.display_name}{m.user_id === user.id && ' (you)'}
-              {!m.user_id && <small className="block text-slate-600">{m.pending_user_id ? 'Claim pending' : 'Unclaimed'}</small>}
+              {!m.user_id && <small className="block text-slate-600 dark:text-slate-400">{m.pending_user_id ? 'Claim pending' : 'Unclaimed'}</small>}
             </span>
-            <span className={balances[m.id] < 0 ? 'text-red-700' : 'text-teal-800'}>
+            <span className={balances[m.id] < 0 ? 'text-red-700 dark:text-red-400' : 'text-teal-800 dark:text-teal-400'}>
               {balances[m.id] > 0 ? '+' : ''}{formatPaise(balances[m.id])}
             </span>
           </Link>
           {isCreator && m.user_id !== user.id && (
-            <button className="min-h-[44px] text-sm text-red-700 underline" disabled={action.isPending}
+            <button className="min-h-[44px] text-sm text-red-700 underline dark:text-red-400" disabled={action.isPending}
               onClick={() => setRemoving(removing === m.id ? '' : m.id)}>{removing === m.id ? 'Keep member' : 'Remove'}</button>
           )}
           {removing === m.id && (
@@ -131,14 +140,14 @@ export default function Group() {
           ? <p>This invite has expired.{!isCreator && ' Ask the group creator for a new one.'}</p>
           : <>
               <p>Code: <strong className="select-all break-all font-mono text-xl">{group.invite_code}</strong></p>
-              <p className="text-sm text-slate-600">{expires ? `Works until ${expires.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}` : 'Does not expire'}</p>
+              <p className="text-sm text-slate-600 dark:text-slate-400">{expires ? `Works until ${expires.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}` : 'Does not expire'}</p>
               <a className="btn block text-center" href={waInviteUrl} target="_blank" rel="noopener noreferrer">Share on WhatsApp</a>
               <div className="flex gap-2">
                 <button type="button" className="btn-alt" onClick={copy}>Copy link</button>
                 <button type="button" className="btn-alt" onClick={() => setShowQr((v) => !v)}>{showQr ? 'Hide QR' : 'Join QR'}</button>
               </div>
               {showQr && (
-                <div className="rounded-lg bg-white p-3 text-center">
+                <div className="rounded-lg bg-white p-3 text-center text-slate-900">
                   <QRCodeSVG value={link} size={220} marginSize={4} className="mx-auto h-auto max-w-full" />
                   <small className="mt-1 block text-slate-600">Scan to join {group.name}</small>
                 </div>
@@ -172,9 +181,9 @@ export default function Group() {
         return (
           <Link key={e.id} to={`/groups/${groupId}/expenses/${e.id}`} className="card">
             <span className="flex justify-between gap-2 font-semibold"><span className="min-w-0">{e.title}</span>{formatPaise(e.amount_paise)}</span>
-            <span className="flex justify-between gap-2 text-sm text-slate-600">
+            <span className="flex justify-between gap-2 text-sm text-slate-600 dark:text-slate-400">
               <span>Paid by {members.find((m) => m.id === e.paid_by)?.display_name} on {e.spent_on}</span>
-              {myLabel && <span className={myDelta < 0 ? 'shrink-0 text-red-700' : myDelta > 0 ? 'shrink-0 text-teal-800' : 'shrink-0'}>{myLabel}</span>}
+              {myLabel && <span className={myDelta < 0 ? 'shrink-0 text-red-700 dark:text-red-400' : myDelta > 0 ? 'shrink-0 text-teal-800 dark:text-teal-400' : 'shrink-0'}>{myLabel}</span>}
             </span>
           </Link>
         )

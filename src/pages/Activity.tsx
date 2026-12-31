@@ -61,7 +61,7 @@ export default function Activity() {
       {log.data.map((a) => (
         <div key={a.id} className="card">
           <p><strong>{members.find((m) => m.user_id === a.actor)?.display_name ?? 'A member'}</strong> {describe(a, members, settlements)}</p>
-          <small className="text-slate-600">{new Date(a.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</small>
+          <small className="text-slate-600 dark:text-slate-400">{new Date(a.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</small>
         </div>
       ))}
     </>

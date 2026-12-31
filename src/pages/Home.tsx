@@ -90,8 +90,8 @@ export default function Home() {
       {totals.error && <ErrorBox error={totals.error} onRetry={() => totals.refetch()} />}
       {totals.data && (
         <div className="card flex justify-between gap-2 font-semibold">
-          <span className="text-teal-800">You are owed {formatPaise(totals.data.owed)}</span>
-          <span className="text-red-700">You owe {formatPaise(totals.data.owe)}</span>
+          <span className="text-teal-800 dark:text-teal-400">You are owed {formatPaise(totals.data.owed)}</span>
+          <span className="text-red-700 dark:text-red-400">You owe {formatPaise(totals.data.owe)}</span>
         </div>
       )}
       {groups.isPending && <Loading />}
@@ -104,9 +104,9 @@ export default function Home() {
             : bal > 0 ? `You are owed ${formatPaise(bal)}`
               : `You owe ${formatPaise(-bal)}`
         const balClass = bal === undefined ? ''
-          : bal > 0 ? 'text-teal-800'
-            : bal < 0 ? 'text-red-700'
-              : 'text-slate-600'
+          : bal > 0 ? 'text-teal-800 dark:text-teal-400'
+            : bal < 0 ? 'text-red-700 dark:text-red-400'
+              : 'text-slate-600 dark:text-slate-400'
         return (
           <Link key={g.id} to={`/groups/${g.id}`} className="card flex items-center justify-between gap-2">
             <span className="min-w-0 font-semibold">{g.name}</span>

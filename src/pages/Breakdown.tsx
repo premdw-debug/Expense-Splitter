@@ -34,9 +34,9 @@ export default function Breakdown() {
         <div key={i.id} className="card">
           <div className="flex justify-between gap-2 font-semibold">
             <span className="min-w-0">{i.kind === 'expense' ? i.title : `${i.title} ${i.delta_paise > 0 ? 'to' : 'from'} ${nameOf(i.other_member)}`}</span>
-            <span className={i.delta_paise < 0 ? 'text-red-700' : 'text-teal-800'}>{signed(i.delta_paise)}</span>
+            <span className={i.delta_paise < 0 ? 'text-red-700 dark:text-red-400' : 'text-teal-800 dark:text-teal-400'}>{signed(i.delta_paise)}</span>
           </div>
-          <small className="text-slate-600">
+          <small className="text-slate-600 dark:text-slate-400">
             {i.date}{i.kind === 'expense' && `. Paid ${formatPaise(i.paid_paise!)}, share ${formatPaise(i.share_paise!)}`}
           </small>
         </div>

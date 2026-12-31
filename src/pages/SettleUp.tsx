@@ -103,10 +103,10 @@ export default function SettleUp() {
         ))}
       </div>
       {exact.mode === 'greedy' && <p>More than 15 people have a balance, so Exact uses the greedy method.</p>}
-      {saved > 0 && <p className="rounded-lg bg-amber-100 p-3 font-semibold">Exact saves {saved} transfer{saved > 1 && 's'}.</p>}
-      {pending.length > 0 && <p className="text-slate-600">Suggestions assume pending payments will be confirmed.</p>}
+      {saved > 0 && <p className="rounded-lg bg-amber-100 p-3 font-semibold text-amber-950 dark:bg-amber-950/60 dark:text-amber-200">Exact saves {saved} transfer{saved > 1 && 's'}.</p>}
+      {pending.length > 0 && <p className="text-slate-600 dark:text-slate-400">Suggestions assume pending payments will be confirmed.</p>}
       {pendingReversal && (
-        <p role="alert" className="rounded-lg bg-amber-50 p-3 text-amber-900">
+        <p role="alert" className="rounded-lg bg-amber-50 p-3 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
           A pending payment exceeds what that person currently owes, so suggestions temporarily reverse the extra amount until it is reviewed.
         </p>
       )}
@@ -127,16 +127,20 @@ export default function SettleUp() {
             <p className="font-semibold">{name(t.from)} pays {name(t.to)} {formatPaise(t.amount_paise)}</p>
             {link && vpa ? (
               <>
-                <p className="break-all text-slate-600">{vpa}</p>
+                <p className="break-all text-slate-600 dark:text-slate-400">{vpa}</p>
                 <a className="btn block text-center" href={link}>Pay via UPI</a>
                 <div className="flex gap-2">
                   <button className="btn-alt" onClick={() => setQr(qr === id ? '' : id)}>{qr === id ? 'Hide QR' : 'Show QR'}</button>
                   <button className="btn-alt" onClick={() => copy(vpa)}>Copy UPI ID</button>
                 </div>
-                {qr === id && <QRCodeSVG value={link} size={240} marginSize={4} className="mx-auto h-auto max-w-full" />}
+                {qr === id && (
+                  <div className="mx-auto w-fit rounded-lg bg-white p-3">
+                    <QRCodeSVG value={link} size={240} marginSize={4} className="h-auto max-w-full" />
+                  </div>
+                )}
               </>
             ) : (
-              <p className="text-slate-600">
+              <p className="text-slate-600 dark:text-slate-400">
                 {!payee.user_id
                   ? `${payee.display_name} has not joined, so there is no UPI ID.`
                   : vpa

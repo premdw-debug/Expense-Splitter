@@ -11,11 +11,11 @@ A mobile-first, installable web app (PWA) for IIT Roorkee hostel groups to split
 - **Auth & onboarding:** Google sign-in and passwordless email magic link via Supabase Auth; safe internal redirect validation.
 - **Groups & invites:** Create groups, share WhatsApp invite links or short 8-character uppercase join codes (no `0/O`, `1/I/L` lookalikes) with optional **1-day, 7-day, or never** expiry; creators can remove members (preserving ledger rows if they have history) and regenerate codes.
 - **Unclaimed members & claims:** Add hostel mates without accounts yet; they can request to claim their name later, and the group creator sees the claimant's name/email before approving or rejecting.
-- **Expenses & splits:** Equal, exact, and percentage splits stored in **whole paise** (no floating-point rupee math). Deterministic leftover-paise ordering (`created_at`, then `id`) and largest-remainder percentage rounding with `BigInt` overflow protection.
-- **Idempotency & edit safety:** Unique `request_key` prevents duplicate expenses/settlements on double-taps or network retries; mismatched retries fail loudly. Optimistic locking (`updated_at`) prevents silent concurrent overwrites.
-- **Edit history & audit breakdown:** Before/after snapshots for every expense edit (including `spent_on` and `category`), a **"Why this balance?"** line-item proof, and a group **Activity** log.
-- **Settle-Up & UPI:** Switch between **Greedy** and **Exact** minimum-transfer modes; pay via `upi://pay` deep link, QR code, or Copy UPI ID fallback; receiver-confirmed settlement workflow (pending payments prevent double-asking in suggestions while group balances count only confirmed payments).
-- **Large-group pagination & PWA:** Paginated `fetchAll` queries bypass Supabase's 1,000-row cap. Installable app shell (network-first navigation, no offline editing via `networkMode: 'always'`).
+- **Expenses & splits:** Equal, exact, percentage, and **shares** (`2:1:1`) splits stored in **whole paise** (no floating-point rupee math). Deterministic leftover-paise ordering (`created_at`, then `id`) and largest-remainder rounding with `BigInt` overflow protection. Auto-focuses Amount and defaults blank titles to the selected category.
+- **Idempotency & edit safety:** Unique `request_key` prevents duplicate expenses/settlements on double-taps or network retries; mismatched retries fail loudly. Optimistic locking (`updated_at`) prevents silent concurrent overwrites and stale deletes.
+- **Edit history & audit breakdown:** Before/after snapshots for every expense edit (including `spent_on` and `category`), a **"Why this balance?"** line-item proof, a group **Activity** log, and **CSV export** (formula-injection safe, UTF-8 BOM for Excel).
+- **Settle-Up, WhatsApp & UPI:** Switch between **Greedy** and **Exact** minimum-transfer modes; pay via `upi://pay` deep link, QR code, or Copy UPI ID fallback; **Share on WhatsApp** + **Join QR** on the group page; **Remind on WhatsApp** on Settle Up; receiver-confirmed settlement workflow.
+- **Dark mode, pagination & PWA:** Persistent **Light / Dark** mode respecting system preference, paginated `fetchAll` queries bypassing Supabase's 1,000-row cap, and installable app shell (network-first navigation, no offline editing via `networkMode: 'always'`).
 
 ## Tech Stack
 | Layer | Choice | Why |
@@ -25,7 +25,7 @@ A mobile-first, installable web app (PWA) for IIT Roorkee hostel groups to split
 | Routing & Data | React Router v7 + TanStack Query | Clean routes, caching, `networkMode: 'always'` |
 | Backend & Auth | Supabase (PostgreSQL + Auth + RLS) | Zero separate server; DB enforces invariants |
 | Hosting | Vercel | SPA rewrite & no-cache `/sw.js` via `vercel.json` |
-| Tests | Vitest (20 unit tests) | Covers splits, balances, settle-up, breakdown, UPI validation, pagination, redirects |
+| Tests | Vitest (24 unit tests) | Covers splits (equal/exact/%/shares), balances, settle-up, breakdown, CSV export, UPI validation, pagination, redirects |
 
 ## Database Schema
 All writes that affect money or access go through `SECURITY DEFINER` RPCs. Row Level Security (RLS) is enabled on every table—outsiders and pending claims (`pending_user_id`) have **no** access to group data or peers' UPI IDs.
@@ -110,13 +110,13 @@ erDiagram
 
 ## Run Locally
 1. Create a Supabase project and run the SQL migrations **in exact order** in the SQL Editor:
-   `001_initial_schema.sql` → `002_grants.sql` → `003_security_and_phase2.sql` → `004_phase3_settle_up.sql` → `005_fixes.sql` → `006_snapshot_date_category.sql` → `007_join_code_expiry.sql` → `008_revoke_anon_rpc_execute.sql` → `009_soft_delete_optimistic_lock.sql`.
+   `001_initial_schema.sql` → `002_grants.sql` → `003_security_and_phase2.sql` → `004_phase3_settle_up.sql` → `005_fixes.sql` → `006_snapshot_date_category.sql` → `007_join_code_expiry.sql` → `008_revoke_anon_rpc_execute.sql` → `009_soft_delete_optimistic_lock.sql` → `010_shares_split_type.sql`.
 2. Under **Authentication → URL Configuration**, set your Site URL to `http://localhost:5173` and add `http://localhost:5173/**` (plus your Vercel URL after deploy) to Redirect URLs. Enable Google OAuth if needed (email magic link works without it).
 3. Copy `.env.example` to `.env` and fill in `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (never put the `service_role` key in the frontend or Git).
 4. Install, run, and verify:
    ```bash
    npm install
-   npm test       # 20 unit tests
+   npm test       # 24 unit tests
    npm run build  # TypeScript check + production build
    npm run dev    # http://localhost:5173
    ```
@@ -125,7 +125,7 @@ erDiagram
 Import your repository in Vercel with `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` set under **Environment Variables**. `vercel.json` handles SPA deep-link rewrites and keeps `/sw.js` uncached so PWA updates ship immediately. Always run new SQL migrations **before** deploying matching frontend code.
 
 ## Known Limits
-- No offline editing, receipt scanning, chat, CSV export, or multi-currency support.
+- No offline editing, receipt scanning, chat, or multi-currency support.
 - Anyone with a live invite link or code can join immediately; the creator can remove members or generate a new code.
 - `upi://pay` deep links depend on the user's installed UPI app; QR code and Copy UPI ID are built-in fallbacks.
 - Automated Playwright E2E test is not added yet (requires a test Supabase project and auth fixture).

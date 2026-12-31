@@ -8,7 +8,7 @@ export interface Member {
 }
 export interface Expense {
   id: string; group_id: string; paid_by: string /* members.id */; amount_paise: number
-  title: string; category: string; split_type: 'equal' | 'exact' | 'percent'
+  title: string; category: string; split_type: 'equal' | 'exact' | 'percent' | 'shares'
   spent_on: string; created_by: string; deleted_at: string | null; request_key: string
   created_at: string; updated_at: string
 }

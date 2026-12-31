@@ -40,7 +40,9 @@ function ExpenseForm({ groupId, members, meId, expense }: Props) {
   const [picked, setPicked] = useState(() => expense?.splits.map((s) => s.member_id) ?? members.map((m) => m.id))
   const [inputs, setInputs] = useState<Record<string, string>>(() => Object.fromEntries(
     expense?.splits.map((s) => [s.member_id,
-      expense.split_type === 'percent' ? String(s.input_value ?? '') : money.paiseToInput(s.share_paise)]) ?? []))
+      expense.split_type === 'percent' || expense.split_type === 'shares'
+        ? String(s.input_value ?? '')
+        : money.paiseToInput(s.share_paise)]) ?? []))
   const [confirming, setConfirming] = useState(false)
   // The version this form was filled from, not whatever a background refetch brings
   const [loadedAt] = useState(expense?.updated_at ?? null)
@@ -60,7 +62,8 @@ function ExpenseForm({ groupId, members, meId, expense }: Props) {
     if (type === 'equal') shares = money.splitEqual(total, ids)
     else if (type === 'exact') shares = money.splitExact(total,
       ids.map((id) => ({ member_id: id, share_paise: money.parseRupees(inputs[id] || '0', true) })))
-    else shares = money.splitPercent(total, ids.map((id) => ({ member_id: id, percent: Number(inputs[id] || 0) })))
+    else if (type === 'percent') shares = money.splitPercent(total, ids.map((id) => ({ member_id: id, percent: Number(inputs[id] || 0) })))
+    else shares = money.splitShares(total, ids.map((id) => ({ member_id: id, shares: Number(inputs[id] || 0) })))
   } catch (e) { problem = (e as Error).message }
 
   const done = async () => {
@@ -74,7 +77,10 @@ function ExpenseForm({ groupId, members, meId, expense }: Props) {
         p_category: category, p_split_type: type,
         p_spent_on: spentOn,
         p_request_key: requestKey, p_expense_id: expense?.id ?? null, p_expected_updated_at: loadedAt,
-        p_splits: shares.map((s) => ({ ...s, input_value: type === 'percent' ? Number(inputs[s.member_id] || 0) : null })),
+        p_splits: shares.map((s) => ({
+          ...s,
+          input_value: type === 'percent' || type === 'shares' ? Number(inputs[s.member_id] || 0) : null,
+        })),
       })
       if (error) throw error
     },
@@ -108,8 +114,15 @@ function ExpenseForm({ groupId, members, meId, expense }: Props) {
         </select>
       </label>
       <label className="block">Split type
-        <select className="input" value={type} onChange={(e) => { setType(e.target.value as Expense['split_type']); setInputs({}) }}>
-          <option value="equal">equal</option><option value="exact">exact</option><option value="percent">percent</option>
+        <select className="input" value={type} onChange={(e) => {
+          const next = e.target.value as Expense['split_type']
+          setType(next)
+          setInputs(next === 'shares' ? Object.fromEntries(members.map((m) => [m.id, '1'])) : {})
+        }}>
+          <option value="equal">equal</option>
+          <option value="exact">exact</option>
+          <option value="percent">percent</option>
+          <option value="shares">shares (e.g. 2:1:1)</option>
         </select>
       </label>
       <div className="grid grid-cols-2 gap-2">
@@ -134,13 +147,14 @@ function ExpenseForm({ groupId, members, meId, expense }: Props) {
               <span className="min-w-0 flex-1">{m.display_name}</span>{share && money.formatPaise(share.share_paise)}
             </label>
             {on && type !== 'equal' && (
-              <input className="input mt-2" inputMode="decimal" aria-label={`${m.display_name} ${type} share`} placeholder={type === 'exact' ? '₹' : '%'}
+              <input className="input mt-2" inputMode="decimal" aria-label={`${m.display_name} ${type} share`}
+                placeholder={type === 'exact' ? '₹' : type === 'percent' ? '%' : 'Shares (e.g. 2)'}
                 value={inputs[m.id] ?? ''} onChange={(e) => setInputs({ ...inputs, [m.id]: e.target.value })} />
             )}
           </div>
         )
       })}
-      {amount && problem && <p role="alert" className="text-red-700">{problem}</p>}
+      {amount && problem && <p role="alert" className="text-red-700 dark:text-red-400">{problem}</p>}
       <button className="btn" disabled={busy || !!problem}>{save.isPending ? 'Saving…' : 'Save expense'}</button>
       {expense && !confirming && <button type="button" className="btn-alt" onClick={() => setConfirming(true)}>Delete expense</button>}
       {confirming && (

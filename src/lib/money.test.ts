@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { computeBalances, formatPaise, parseRupees, splitEqual, splitExact, splitPercent } from './money'
+import { computeBalances, formatPaise, parseRupees, splitEqual, splitExact, splitPercent, splitShares } from './money'
 
 const ids = ['a', 'b', 'c']
 const members = ids.map((id) => ({ id }))
@@ -32,6 +32,17 @@ describe('money', () => {
     expect(shares(splitPercent(1, p(33.33, 33.33, 33.34)))).toEqual([0, 0, 1])
     expect(shares(splitPercent(9_000_000_000_000_000, p(50, 50)))).toEqual([4_500_000_000_000_000, 4_500_000_000_000_000])
     expect(() => splitPercent(100, p(50, 49))).toThrow()
+  })
+  it('splits by shares with exact BigInt largest remainder', () => {
+    const w = (...v: number[]) => v.map((shares, i) => ({ member_id: ids[i], shares }))
+    expect(shares(splitShares(10000, w(2, 1, 1)))).toEqual([5000, 2500, 2500])
+    expect(shares(splitShares(10000, w(1, 1, 1)))).toEqual([3334, 3333, 3333])
+    expect(shares(splitShares(10000, w(2, 1, 0)))).toEqual([6667, 3333, 0])
+    expect(shares(splitShares(1000, w(1.5, 0.5, 2)))).toEqual([375, 125, 500])
+    expect(shares(splitShares(9_000_000_000_000_000, w(2, 1, 0)))).toEqual([6_000_000_000_000_000, 3_000_000_000_000_000, 0])
+    expect(() => splitShares(100, w(0, 0, 0))).toThrow('greater than zero')
+    expect(() => splitShares(100, w(-1, 2))).toThrow('Invalid share')
+    expect(() => splitShares(100, w(1.234, 1))).toThrow('Invalid share')
   })
   it('keeps balances summing to zero through edits and deletes', () => {
     const before = computeBalances(members, [expense], splits, [paid])

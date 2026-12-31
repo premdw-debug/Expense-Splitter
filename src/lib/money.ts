@@ -49,6 +49,27 @@ export function splitPercent(amount: number, entries: { member_id: string; perce
   ;[...parts].sort((a, b) => b.rest - a.rest).slice(0, left).forEach((p) => p.share_paise++)
   return parts.map(({ member_id, share_paise }) => ({ member_id, share_paise }))
 }
+/** Entries must be in join order. Share weights may be non-negative with up to 2 decimals (e.g. 2:1:1 or 1.5:1). */
+export function splitShares(amount: number, entries: { member_id: string; shares: number }[]): Share[] {
+  if (!entries.length) throw new Error('Pick at least one member')
+  const rows = entries.map((e) => {
+    const w = Math.round(e.shares * 100)
+    if (!Number.isFinite(e.shares) || e.shares < 0 || !Number.isSafeInteger(w) || Math.abs(e.shares * 100 - w) > 1e-6)
+      throw new Error('Invalid share value (non-negative, up to 2 decimals)')
+    return { member_id: e.member_id, w: BigInt(w) }
+  })
+  const totalWeight = rows.reduce((s, r) => s + r.w, 0n)
+  if (totalWeight <= 0n) throw new Error('Total shares must be greater than zero')
+  const parts = rows.map((r) => {
+    const n = BigInt(amount) * r.w
+    return { member_id: r.member_id, share_paise: Number(n / totalWeight), rest: n % totalWeight }
+  })
+  const left = amount - parts.reduce((s, p) => s + p.share_paise, 0)
+  // sort is stable, so ties keep join order
+  ;[...parts].sort((a, b) => (b.rest > a.rest ? 1 : b.rest < a.rest ? -1 : 0))
+    .slice(0, left).forEach((p) => p.share_paise++)
+  return parts.map(({ member_id, share_paise }) => ({ member_id, share_paise }))
+}
 /** Positive = others owe this member. */
 export function computeBalances(
   members: Pick<Member, 'id'>[],
