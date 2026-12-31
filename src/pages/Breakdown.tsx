@@ -1,0 +1,49 @@
+import { useParams } from 'react-router-dom'
+import { computeBreakdown } from '../lib/breakdown'
+import { computeBalances, formatPaise } from '../lib/money'
+import { useGroupData } from '../lib/useGroupData'
+import { useAuth } from '../components/AuthProvider'
+import { BackLink, ErrorBox, Loading } from '../components/Status'
+
+const signed = (p: number) => `${p > 0 ? '+' : ''}${formatPaise(p)}`
+
+export default function Breakdown() {
+  const { groupId, memberId } = useParams() as { groupId: string; memberId: string }
+  const query = useGroupData(groupId, useAuth().user!.id)
+  const back = <BackLink to={`/groups/${groupId}`}>Back to group</BackLink>
+  if (!query.data) return <>{back}{query.error ? <ErrorBox error={query.error} onRetry={() => query.refetch()} /> : <Loading />}</>
+  const { members, expenses, settlements } = query.data
+  const member = members.find((m) => m.id === memberId)
+  if (!member) return <>{back}<p className="card">Member not found in this group.</p></>
+
+  const splits = expenses.flatMap((e) => e.splits)
+  const balance = computeBalances(members, expenses, splits, settlements)[memberId]
+  const items = computeBreakdown(memberId, expenses, splits, settlements)
+  const total = items.reduce((s, i) => s + i.delta_paise, 0)
+  const nameOf = (id?: string) => members.find((m) => m.id === id)?.display_name ?? 'A member'
+
+  return (
+    <>
+      {back}
+      <h1 className="text-2xl font-bold">Why this balance?</h1>
+      <p className="card text-lg"><strong>{member.display_name}</strong>{' '}
+        {balance === 0 ? 'is settled up' : `${balance > 0 ? 'is owed' : 'owes'} ${formatPaise(Math.abs(balance))}`}
+      </p>
+      {items.length === 0 && <p className="card">No expenses or confirmed payments involve this member yet.</p>}
+      {items.map((i) => (
+        <div key={i.id} className="card">
+          <div className="flex justify-between gap-2 font-semibold">
+            <span className="min-w-0">{i.kind === 'expense' ? i.title : `${i.title} ${i.delta_paise > 0 ? 'to' : 'from'} ${nameOf(i.other_member)}`}</span>
+            <span className={i.delta_paise < 0 ? 'text-red-700' : 'text-teal-800'}>{signed(i.delta_paise)}</span>
+          </div>
+          <small className="text-slate-600">
+            {i.date}{i.kind === 'expense' && `. Paid ${formatPaise(i.paid_paise!)}, share ${formatPaise(i.share_paise!)}`}
+          </small>
+        </div>
+      ))}
+      <p className="card flex justify-between gap-2 font-bold">
+        <span>Total of {items.length} {items.length === 1 ? 'item' : 'items'}</span><span>{signed(total)}</span>
+      </p>
+    </>
+  )
+}

@@ -1,27 +1,134 @@
-# Expense Splitter 
+# Expense Splitter
 
-A full-stack web app for splitting shared expenses in IIT-R hostel life—a clean, practical Splitwise made for your room, mess table, trip, or club event. Users can create groups, log expenses with equal, exact amount, or percentage splits, track live balances of who owes whom, and get a Settle-Up plan that minimizes the total number of payments needed.
+A mobile-first, installable web app (PWA) for IIT Roorkee hostel groups to split and settle shared bills with zero rounding errors. Built for **Tinkering Lab IITR Winter Open Projects 2026**.
 
+## Live Demo & Media
+- **Live app:** *(add deployed Vercel URL after Phase 5 deploy)*
+- **2-minute demo video:** *(add video link)*
+- **Screenshots:** *(add mobile screenshots at 360 px width: Home, Group, Add Expense, Settle Up, Breakdown)*
+
+## Features
+- **Auth & onboarding:** Google sign-in and passwordless email magic link via Supabase Auth; safe internal redirect validation.
+- **Groups & invites:** Create groups, share WhatsApp invite links or short 8-character uppercase join codes (no `0/O`, `1/I/L` lookalikes) with optional **1-day, 7-day, or never** expiry; creators can remove members (preserving ledger rows if they have history) and regenerate codes.
+- **Unclaimed members & claims:** Add hostel mates without accounts yet; they can request to claim their name later, and the group creator sees the claimant's name/email before approving or rejecting.
+- **Expenses & splits:** Equal, exact, and percentage splits stored in **whole paise** (no floating-point rupee math). Deterministic leftover-paise ordering (`created_at`, then `id`) and largest-remainder percentage rounding with `BigInt` overflow protection.
+- **Idempotency & edit safety:** Unique `request_key` prevents duplicate expenses/settlements on double-taps or network retries; mismatched retries fail loudly. Optimistic locking (`updated_at`) prevents silent concurrent overwrites.
+- **Edit history & audit breakdown:** Before/after snapshots for every expense edit (including `spent_on` and `category`), a **"Why this balance?"** line-item proof, and a group **Activity** log.
+- **Settle-Up & UPI:** Switch between **Greedy** and **Exact** minimum-transfer modes; pay via `upi://pay` deep link, QR code, or Copy UPI ID fallback; receiver-confirmed settlement workflow (pending payments prevent double-asking in suggestions while group balances count only confirmed payments).
+- **Large-group pagination & PWA:** Paginated `fetchAll` queries bypass Supabase's 1,000-row cap. Installable app shell (network-first navigation, no offline editing via `networkMode: 'always'`).
 
 ## Tech Stack
-- **Frontend:** React (JavaScript)
-- **Backend:** Node.js, Express
-- **Database:** MySQL
-- Or any other techstack that you may be comfortable with
+| Layer | Choice | Why |
+| --- | --- | --- |
+| Frontend | React 18 + Vite + TypeScript | Fast dev/build, strict typing on money logic |
+| Styling | Tailwind CSS v4 | Mobile-first 360 px layout with minimal CSS |
+| Routing & Data | React Router v7 + TanStack Query | Clean routes, caching, `networkMode: 'always'` |
+| Backend & Auth | Supabase (PostgreSQL + Auth + RLS) | Zero separate server; DB enforces invariants |
+| Hosting | Vercel | SPA rewrite & no-cache `/sw.js` via `vercel.json` |
+| Tests | Vitest (20 unit tests) | Covers splits, balances, settle-up, breakdown, UPI validation, pagination, redirects |
 
-## 4-Week Roadmap (Learn + Build)
-- **Week 1 — Web & Database Basics:** Learn the stack, design the 4 core tables (`users`, `groups`, `expenses`, `splits`), and build basic login/signup + creating a group saved to the database.
-- **Week 2 — Expense Tracking (Core MVP):** Build the "Add Expense" form supporting Equal, Exact, and Percentage splits (storing amounts in integer paise to avoid rounding errors), plus group expense history and edit/delete.
-- **Week 3 — Settle-Up Plan & UI:** Implement the Settle-Up logic that reduces group debts into the fewest possible transfers, add a "Record Settlement" button, and build a clean, mobile-friendly UI.
-- **Week 4 — Testing, Stretch & Demo:** Test with 3–4 friends on real hostel/trip bills, fix edge cases, deploy live, and record a 2-minute demo video. *(Optional stretch: UPI payment links or CSV export.)*
+## Database Schema
+All writes that affect money or access go through `SECURITY DEFINER` RPCs. Row Level Security (RLS) is enabled on every table—outsiders and pending claims (`pending_user_id`) have **no** access to group data or peers' UPI IDs.
 
-## How to Get Started & Contribute
-1. **Fork** this repository to your own GitHub account.
-2. Open an **initial Pull Request (PR) against `main`** containing just a `README.md` (with your brief plan/proposed approach—it doesn't need to be final yet).
-3. Once your initial PR is submitted, a separate branch named after your **GitHub username** will be created in this repository, and your PR will be redirected to that branch.
-4. For all subsequent work, submit PRs targeting **your own branch** (not `main`) with small, clear commits.
+```mermaid
+erDiagram
+  profiles ||--o{ members : "claimed by"
+  groups ||--o{ members : "has"
+  groups ||--o{ expenses : "tracks"
+  groups ||--o{ settlements : "records"
+  groups ||--o{ activity : "logs"
+  members ||--o{ expenses : "paid_by"
+  members ||--o{ splits : "owes"
+  members ||--o{ settlements : "from / to"
+  expenses ||--o{ splits : "divided into"
 
-## Deliverables
-- Deployed web app with user accounts, groups, and equal/exact/percentage splits
-- Working Settle-Up flow that minimizes payments and records settlements
-- Clean GitHub repository with `README.md`, short project notes (tools used, what broke, what you learned), and a 2-minute demo video
+  profiles {
+    uuid id PK
+    text name
+    text upi_id
+  }
+  groups {
+    uuid id PK
+    text name
+    text invite_code UK
+    timestamptz invite_expires_at
+    uuid created_by
+  }
+  members {
+    uuid id PK
+    uuid group_id FK
+    uuid user_id
+    uuid pending_user_id
+    text display_name
+  }
+  expenses {
+    uuid id PK
+    uuid group_id FK
+    uuid paid_by FK
+    bigint amount_paise
+    text split_type
+    date spent_on
+    text category
+    uuid request_key UK
+    timestamptz deleted_at
+  }
+  splits {
+    uuid expense_id PK
+    uuid member_id PK
+    bigint share_paise
+    numeric input_value
+  }
+  settlements {
+    uuid id PK
+    uuid group_id FK
+    uuid from_member FK
+    uuid to_member FK
+    bigint amount_paise
+    text status
+    uuid request_key UK
+    timestamptz confirmed_at
+    uuid confirmed_by
+  }
+  activity {
+    uuid id PK
+    uuid group_id FK
+    uuid actor
+    text action
+    jsonb details
+  }
+```
+
+## Settle-Up Algorithms
+**Balance formula:** `paid − shares + confirmed settlements sent − confirmed settlements received`. Positive means others owe you; every group's balances always sum to **0 paise**.
+
+- **Greedy (`greedySettleUp`):** Repeatedly matches the largest debtor with the largest creditor. Guaranteed at most $n - 1$ transfers for $n$ people.
+- **Exact (`exactSettleUp`):** Uses an **$O(n \cdot 2^n)$ bitmask dynamic programme** (up to 15 non-zero balances; falls back to Greedy above 15) to partition people into the maximum number of zero-sum subgroups ($k$). Minimum transfers = $n - k$. Transfers inside each subgroup are reconstructed from the optimal removal chain.
+
+**Demo test case** (balances `+6, +4, −4, −3, −3` rupees):
+- **Greedy:** 4 transfers (`+6` ↔ `−4`, `+4` ↔ `−3`, `+2` ↔ `−3`, `+1` ↔ `−1`)
+- **Exact:** 3 transfers (subgroups `{+4, −4}` → 1 transfer, `{+6, −3, −3}` → 2 transfers)
+
+## Run Locally
+1. Create a Supabase project and run the SQL migrations **in exact order** in the SQL Editor:
+   `001_initial_schema.sql` → `002_grants.sql` → `003_security_and_phase2.sql` → `004_phase3_settle_up.sql` → `005_fixes.sql` → `006_snapshot_date_category.sql` → `007_join_code_expiry.sql` → `008_revoke_anon_rpc_execute.sql`.
+2. Under **Authentication → URL Configuration**, set your Site URL to `http://localhost:5173` and add `http://localhost:5173/**` (plus your Vercel URL after deploy) to Redirect URLs. Enable Google OAuth if needed (email magic link works without it).
+3. Copy `.env.example` to `.env` and fill in `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (never put the `service_role` key in the frontend or Git).
+4. Install, run, and verify:
+   ```bash
+   npm install
+   npm test       # 20 unit tests
+   npm run build  # TypeScript check + production build
+   npm run dev    # http://localhost:5173
+   ```
+
+## Deploy (Vercel)
+Import your repository in Vercel with `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` set under **Environment Variables**. `vercel.json` handles SPA deep-link rewrites and keeps `/sw.js` uncached so PWA updates ship immediately. Always run new SQL migrations **before** deploying matching frontend code.
+
+## Known Limits
+- No offline editing, receipt scanning, chat, CSV export, or multi-currency support.
+- Anyone with a live invite link or code can join immediately; the creator can remove members or generate a new code.
+- `upi://pay` deep links depend on the user's installed UPI app; QR code and Copy UPI ID are built-in fallbacks.
+- Automated Playwright E2E test is not added yet (requires a test Supabase project and auth fixture).
+
+## What Testers Changed
+*(Fill in after testing with 4+ friends and 30+ realistic expenses.)*
