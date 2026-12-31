@@ -1,16 +1,55 @@
-// Loading, error and back-link pieces shared by the pages.
+// Loading, error, back-link and group-tab pieces shared by the pages.
 import type { ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 
 export const BackLink = ({ to, children }: { to: string; children: ReactNode }) =>
-  <Link to={to} className="inline-flex min-h-[44px] items-center font-medium underline">{children}</Link>
-export const Loading = () => <p role="status" className="py-6 text-center text-slate-600 dark:text-slate-400">Loading…</p>
+  <Link to={to} className="inline-flex min-h-[44px] items-center font-medium text-(--accent) underline">{children}</Link>
+
+export const Loading = () => (
+  <div role="status" className="space-y-3 py-2">
+    <span className="sr-only">Loading…</span>
+    {[10, 24, 20, 20].map((h, i) => (
+      <div key={i} aria-hidden="true" className="animate-pulse rounded-xl bg-(--line) motion-reduce:animate-none" style={{ height: h * 4 }} />
+    ))}
+  </div>
+)
 
 export function ErrorBox({ error, onRetry }: { error: { message: string }; onRetry?: () => void }) {
   return (
     <div role="alert" className="rounded-lg bg-red-50 p-3 text-red-800 dark:bg-red-950/60 dark:text-red-200">
       <p>Something went wrong: {error.message}</p>
-      {onRetry && <button onClick={onRetry} className="mt-1 min-h-[44px] font-semibold underline">Try again</button>}
+      {onRetry && <button type="button" onClick={onRetry} className="mt-1 min-h-[44px] font-semibold underline">Try again</button>}
     </div>
+  )
+}
+
+export function GroupNav({ id, pending = 0 }: { id: string; pending?: number }) {
+  const { pathname, search } = useLocation()
+  const base = `/groups/${id}`
+  const params = new URLSearchParams(search)
+  const rawTab = params.get('tab')
+  const activeKey =
+    pathname === `${base}/settle` ? 'settle'
+      : pathname === `${base}/activity` ? 'history'
+        : pathname === base && rawTab === 'members' ? 'members'
+          : pathname === base && rawTab === 'settings' ? 'settings'
+            : 'expenses'
+
+  const tabs: [string, string, string][] = [
+    ['expenses', 'Expenses', base],
+    ['members', 'Members', `${base}?tab=members`],
+    ['settle', 'Settle up', `${base}/settle`],
+    ['history', 'History', `${base}/activity`],
+    ['settings', 'Settings', `${base}?tab=settings`],
+  ]
+
+  return (
+    <nav aria-label="Group" className="flex gap-1 overflow-x-auto border-b border-(--line) pb-2">
+      {tabs.map(([key, label, to]) => (
+        <Link key={key} to={to} className="nav" aria-current={activeKey === key ? 'page' : undefined}>
+          {label}{key === 'members' && pending > 0 && ` (${pending})`}
+        </Link>
+      ))}
+    </nav>
   )
 }

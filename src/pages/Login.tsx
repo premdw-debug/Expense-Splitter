@@ -33,16 +33,18 @@ export default function Login() {
   }
 
   return (
-    <>
+    <div className="card mx-auto max-w-sm space-y-4 p-6!">
       <h1 className="text-2xl font-bold">Sign in</h1>
-      <button className="btn" onClick={google}>Continue with Google</button>
+      <p className="text-(--muted)">Split hostel expenses and see who owes what.</p>
+      <button type="button" className="btn" onClick={google}>Continue with Google</button>
+      <p className="text-center text-sm text-(--muted)">or use your email</p>
       <form onSubmit={magicLink} className="space-y-2">
-        <input className="input" type="email" required aria-label="Email" placeholder="you@example.com"
+        <input className="input" type="email" required aria-label="Email" autoComplete="email" placeholder="you@example.com"
           value={email} onChange={(e) => setEmail(e.target.value)} />
         <button className="btn-alt" disabled={busy}>{busy ? 'Sending…' : 'Email me a sign-in link'}</button>
       </form>
       {sent && <p role="status">Check your email for the sign-in link.</p>}
       {error && <ErrorBox error={error} />}
-    </>
+    </div>
   )
 }

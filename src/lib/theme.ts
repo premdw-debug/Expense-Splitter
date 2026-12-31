@@ -16,7 +16,7 @@ function getInitialTheme(): Theme {
 export function applyTheme(theme: Theme): void {
   document.documentElement.classList.toggle('dark', theme === 'dark')
   const meta = document.querySelector('meta[name="theme-color"]')
-  if (meta) meta.setAttribute('content', theme === 'dark' ? '#0f172a' : '#115e59')
+  if (meta) meta.setAttribute('content', theme === 'dark' ? '#151C24' : '#086B65')
 }
 
 export function useTheme() {

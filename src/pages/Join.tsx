@@ -41,15 +41,15 @@ export default function Join() {
 
   const { name, unclaimed_members: names } = invite.data
   return (
-    <>
-      <h1 className="text-2xl font-bold">Join {name}</h1>
+    <div className="mx-auto max-w-sm space-y-4">
+      <h1 className="text-center text-2xl font-bold">Join {name}</h1>
       {join.data?.status === 'pending_approval' ? (
         <p role="status" className="card">Claim sent. The group creator needs to approve it.</p>
       ) : (
         <>
           {names.length > 0 && <h2 className="font-bold">Are you one of these?</h2>}
           {names.map((m) => (
-            <button key={m.id} className="btn-alt" disabled={!user || m.has_pending_claim || join.isPending}
+            <button key={m.id} type="button" className="btn-alt" disabled={!user || m.has_pending_claim || join.isPending}
               onClick={() => join.mutate({ p_claim_member_id: m.id })}>
               {m.display_name}{m.has_pending_claim && ' (awaiting approval)'}
             </button>
@@ -57,14 +57,18 @@ export default function Join() {
           {user ? (
             <form className="card space-y-2" onSubmit={(e) => { e.preventDefault(); if (newName.trim()) join.mutate({ p_display_name: newName }) }}>
               <label className="block">Or join as someone new
-                <input className="input" required value={newName} onChange={(e) => setCustomName(e.target.value)} placeholder="Your name" />
+                <input className="input mt-1" required value={newName} onChange={(e) => setCustomName(e.target.value)} placeholder="Your name" />
               </label>
               <button className="btn" disabled={join.isPending}>{join.isPending ? 'Joining…' : 'Join group'}</button>
             </form>
-          ) : <Link className="btn block text-center" to={`/login?next=${encodeURIComponent(`/join/${inviteCode ?? ''}`)}`}>Sign in to join</Link>}
+          ) : (
+            <Link className="btn block text-center" to={`/login?next=${encodeURIComponent(`/join/${inviteCode ?? ''}`)}`}>
+              Sign in to join
+            </Link>
+          )}
         </>
       )}
       {join.error && <ErrorBox error={join.error} />}
-    </>
+    </div>
   )
 }

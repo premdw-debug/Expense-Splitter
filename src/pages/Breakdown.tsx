@@ -26,23 +26,35 @@ export default function Breakdown() {
     <>
       {back}
       <h1 className="text-2xl font-bold">Why this balance?</h1>
-      <p className="card text-lg"><strong>{member.display_name}</strong>{' '}
-        {balance === 0 ? 'is settled up' : `${balance > 0 ? 'is owed' : 'owes'} ${formatPaise(Math.abs(balance))}`}
-      </p>
+      <div className="card">
+        <p className="text-sm text-(--muted)"><strong>{member.display_name}</strong> {balance === 0 ? 'is settled up' : balance > 0 ? 'is owed' : 'owes'}</p>
+        <p className={`text-3xl font-bold ${balance < 0 ? 'text-red-700 dark:text-red-400' : balance > 0 ? 'text-teal-800 dark:text-teal-400' : ''}`}>
+          {formatPaise(Math.abs(balance))}
+        </p>
+        <dl className="mt-3 grid grid-cols-2 gap-2 border-t border-(--line) pt-3">
+          {(['paid_paise', 'share_paise'] as const).map((k) => (
+            <div key={k}>
+              <dt className="text-sm text-(--muted)">{k === 'paid_paise' ? 'Paid for expenses' : 'Own share'}</dt>
+              <dd className="font-semibold">{formatPaise(items.reduce((s, i) => s + (i.kind === 'expense' ? i[k]! : 0), 0))}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
       {items.length === 0 && <p className="card">No expenses or confirmed payments involve this member yet.</p>}
       {items.map((i) => (
         <div key={i.id} className="card">
           <div className="flex justify-between gap-2 font-semibold">
             <span className="min-w-0">{i.kind === 'expense' ? i.title : `${i.title} ${i.delta_paise > 0 ? 'to' : 'from'} ${nameOf(i.other_member)}`}</span>
-            <span className={i.delta_paise < 0 ? 'text-red-700 dark:text-red-400' : 'text-teal-800 dark:text-teal-400'}>{signed(i.delta_paise)}</span>
+            <span className={`shrink-0 ${i.delta_paise < 0 ? 'text-red-700 dark:text-red-400' : 'text-teal-800 dark:text-teal-400'}`}>{signed(i.delta_paise)}</span>
           </div>
-          <small className="text-slate-600 dark:text-slate-400">
+          <small className="text-(--muted)">
             {i.date}{i.kind === 'expense' && `. Paid ${formatPaise(i.paid_paise!)}, share ${formatPaise(i.share_paise!)}`}
           </small>
         </div>
       ))}
       <p className="card flex justify-between gap-2 font-bold">
-        <span>Total of {items.length} {items.length === 1 ? 'item' : 'items'}</span><span>{signed(total)}</span>
+        <span>Total of {items.length} {items.length === 1 ? 'item' : 'items'}</span>
+        <span>{signed(total)}</span>
       </p>
     </>
   )

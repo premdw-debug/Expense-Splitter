@@ -89,10 +89,16 @@ export default function Home() {
       <h1 className="text-2xl font-bold">Your groups</h1>
       {totals.error && <ErrorBox error={totals.error} onRetry={() => totals.refetch()} />}
       {totals.data && (
-        <div className="card flex justify-between gap-2 font-semibold">
-          <span className="text-teal-800 dark:text-teal-400">You are owed {formatPaise(totals.data.owed)}</span>
-          <span className="text-red-700 dark:text-red-400">You owe {formatPaise(totals.data.owe)}</span>
-        </div>
+        <dl className="grid gap-3 sm:grid-cols-2">
+          <div className="card">
+            <dt className="text-sm text-(--muted)">You are owed</dt>
+            <dd className="text-3xl font-bold text-teal-800 dark:text-teal-400">{formatPaise(totals.data.owed)}</dd>
+          </div>
+          <div className="card">
+            <dt className="text-sm text-(--muted)">You owe</dt>
+            <dd className="text-3xl font-bold text-red-700 dark:text-red-400">{formatPaise(totals.data.owe)}</dd>
+          </div>
+        </dl>
       )}
       {groups.isPending && <Loading />}
       {groups.error && <ErrorBox error={groups.error} onRetry={() => groups.refetch()} />}

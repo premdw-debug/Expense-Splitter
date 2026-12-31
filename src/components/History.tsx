@@ -29,7 +29,7 @@ export function History({ groupId, expenseId, members }: { groupId: string; expe
       {log.data.map((a) => (
         <div key={a.id} className="card">
           <p>{a.action === 'expense_added' ? 'Added' : 'Edited'} by {members.find((m) => m.user_id === a.actor)?.display_name ?? 'A member'}</p>
-          <small className="block text-slate-600 dark:text-slate-400">{new Date(a.created_at).toLocaleString('en-IN')}</small>
+          <small className="block text-(--muted)">{new Date(a.created_at).toLocaleString('en-IN')}</small>
           {a.details.before != null && <>
             <small className="block">Before: {show(a.details.before as Snapshot)}</small>
             <small className="block">After: {show(a.details.after as Snapshot)}</small>

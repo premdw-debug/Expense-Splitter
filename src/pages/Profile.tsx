@@ -1,13 +1,17 @@
 import { useState, type FormEvent } from 'react'
+import { useOutletContext } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { parseOptionalUpiId } from '../lib/upi'
+import type { useTheme } from '../lib/theme'
 import type { Profile as ProfileRow } from '../types/db'
 import { useAuth } from '../components/AuthProvider'
 import { ErrorBox, Loading } from '../components/Status'
+import { toast } from '../components/ui'
 
 export default function Profile() {
   const user = useAuth().user!
+  const { theme, toggle } = useOutletContext<ReturnType<typeof useTheme>>()
   const queryClient = useQueryClient()
   const [formError, setFormError] = useState<{ message: string } | null>(null)
   const key = ['profile', user.id]
@@ -26,7 +30,8 @@ export default function Profile() {
       const { error } = await supabase.from('profiles').update(changes).eq('id', user.id).select().single()
       if (error) throw error
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: key }),
+    onError: (e) => toast(e.message, true),
+    onSuccess: () => { toast('Profile saved'); return queryClient.invalidateQueries({ queryKey: key }) },
   })
 
   function submit(e: FormEvent<HTMLFormElement>) {
@@ -51,13 +56,32 @@ export default function Profile() {
       <h1 className="text-2xl font-bold">Profile</h1>
       {/* remount when saved values change, so the inputs never show stale data */}
       <form key={JSON.stringify([profile.data.name, profile.data.upi_id])} onSubmit={submit} className="space-y-3">
-        <label className="block">Name<input className="input" name="name" required defaultValue={profile.data.name} /></label>
-        <label className="block">UPI ID (optional)<input className="input" name="upi" placeholder="name@bank" defaultValue={profile.data.upi_id ?? ''} /></label>
+        <fieldset className="card">
+          <legend className="font-bold">Personal details</legend>
+          <label className="block">Name
+            <input className="input mt-1" name="name" required defaultValue={profile.data.name} />
+          </label>
+        </fieldset>
+        <fieldset className="card">
+          <legend className="font-bold">Receiving payments</legend>
+          <label className="block">UPI ID (optional)
+            <input className="input mt-1" name="upi" placeholder="name@bank" defaultValue={profile.data.upi_id ?? ''} />
+          </label>
+          <small className="mt-1 block text-(--muted)">Group members use this to pay you.</small>
+        </fieldset>
         <button className="btn" disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Save profile'}</button>
       </form>
-      {save.isSuccess && !formError && <p role="status">Profile saved.</p>}
       {(formError || save.error) && <ErrorBox error={(formError || save.error)!} />}
-      <button className="btn-alt" onClick={() => supabase.auth.signOut()}>Sign out</button>
+      <section className="card space-y-2">
+        <h2 className="font-bold">Theme</h2>
+        <button type="button" className="btn-alt" onClick={toggle}>
+          Switch to {theme === 'dark' ? 'light' : 'dark'} mode
+        </button>
+      </section>
+      <section className="card space-y-2">
+        <h2 className="font-bold">Account session</h2>
+        <button type="button" className="btn-alt" onClick={() => supabase.auth.signOut()}>Sign out</button>
+      </section>
     </>
   )
 }
