@@ -27,8 +27,8 @@ export function Toaster() {
 }
 
 // Native modal dialog: browser traps focus, closes on Escape, and restores focus.
-export function ConfirmDialog({ open, title, action, disabled, onConfirm, onClose, children }: {
-  open: boolean; title: string; action: string; disabled?: boolean; onConfirm: () => void; onClose: () => void; children: ReactNode
+export function ConfirmDialog({ open, title, action, disabled, tone = 'danger', onConfirm, onClose, children }: {
+  open: boolean; title: string; action: string; disabled?: boolean; tone?: 'danger' | 'primary'; onConfirm: () => void; onClose: () => void; children: ReactNode
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
@@ -47,7 +47,7 @@ export function ConfirmDialog({ open, title, action, disabled, onConfirm, onClos
         {children}
         <div className="flex gap-2">
           <button type="button" className="btn-alt" onClick={onClose}>Cancel</button>
-          <button type="button" className="btn border-red-700! bg-red-700! text-white!" disabled={disabled} onClick={onConfirm}>{action}</button>
+          <button type="button" className={tone === 'danger' ? 'btn border-red-700! bg-red-700! text-white!' : 'btn'} disabled={disabled} onClick={onConfirm}>{action}</button>
         </div>
       </div>
     </dialog>

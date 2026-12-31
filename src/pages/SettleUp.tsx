@@ -12,7 +12,7 @@ import { useAuth } from '../components/AuthProvider'
 import { Avatar, Icon } from '../components/Icons'
 import { ErrorBox, Loading } from '../components/Status'
 import { GroupHeader } from '../components/InviteDialog'
-import { toast } from '../components/ui'
+import { ConfirmDialog, toast } from '../components/ui'
 
 const Flow = ({ from, to, verb }: { from: string; to: string; verb: string }) => (
   <span className="flex min-w-0 flex-wrap items-center gap-2">
@@ -39,6 +39,7 @@ export default function SettleUp() {
   })
   const [mode, setMode] = useState<'exact' | 'greedy'>('exact')
   const [qr, setQr] = useState('')
+  const [paying, setPaying] = useState<Transfer | null>(null) // "I paid" waiting for a yes
   const [form, setForm] = useState({ from: '', to: '', amount: '' })
   // One request_key per payment, kept until it succeeds, so retries cannot duplicate it
   const keys = useRef(new Map<string, string>())
@@ -88,7 +89,8 @@ export default function SettleUp() {
     const key = keys.current.get(id) ?? uuid()
     keys.current.set(id, key)
     const payee = members.find((m) => m.id === t.to)
-    const autoConfirmed = payee?.user_id === user.id || isCreator
+    // Mirrors SQL: coalesce(v_to.user_id = auth.uid(), is_group_creator)
+    const autoConfirmed = payee?.user_id ? payee.user_id === user.id : isCreator
     await rpc.mutateAsync({
       fn: 'record_settlement',
       autoConfirmed,
@@ -137,19 +139,18 @@ export default function SettleUp() {
           A pending payment exceeds what that person currently owes, so suggestions temporarily reverse the extra amount until it is reviewed.
         </p>
       )}
-      {shown.length === 0 && (
-        pending.length > 0 ? (
-          <div className="card space-y-1 text-center">
-            <h3 className="text-lg font-bold">No more payments to suggest</h3>
-            <p className="text-(--muted)">Pending payments below still need confirmation.</p>
-          </div>
-        ) : (
-          <div className="card space-y-2 text-center">
-            <h3 className="text-lg font-bold">All settled up!</h3>
-            <p className="text-(--muted)">Add an expense or invite friends to get started.</p>
-            <Link to={`/groups/${groupId}/expenses/new`} className="btn flex items-center justify-center gap-2"><Icon name="plus" />Add expense</Link>
-          </div>
-        )
+      {shown.length === 0 && pending.length > 0 && (
+        <div className="card space-y-2 text-center">
+          <h3 className="text-lg font-bold">Waiting for confirmation</h3>
+          <p className="text-(--muted)">Check the pending payments below.</p>
+        </div>
+      )}
+      {shown.length === 0 && pending.length === 0 && (
+        <div className="card space-y-2 text-center">
+          <h3 className="text-lg font-bold">All settled up!</h3>
+          <p className="text-(--muted)">Add an expense or invite friends to get started.</p>
+          <Link to={`/groups/${groupId}/expenses/new`} className="btn flex items-center justify-center gap-2"><Icon name="plus" />Add expense</Link>
+        </div>
       )}
 
       {shown.map((t) => {
@@ -195,12 +196,30 @@ export default function SettleUp() {
               </p>
             )}
             {me?.id === t.from
-              ? <button type="button" className="btn" disabled={rpc.isPending} onClick={() => record(t).catch(() => {})}>I paid</button>
+              ? <button type="button" className="btn" disabled={rpc.isPending} onClick={() => setPaying(t)}>I paid</button>
               : <a className="btn-alt flex items-center justify-center gap-2" href={remindUrl} target="_blank" rel="noopener noreferrer"><Icon name="chat" />Remind on WhatsApp</a>}
           </div>
         )
       })}
       {rpc.error && <ErrorBox error={rpc.error} />}
+      <ConfirmDialog open={!!paying} tone="primary" action="Record payment" disabled={rpc.isPending}
+        title={paying ? `Record ${formatPaise(paying.amount_paise)} paid to ${name(paying.to)}?` : ''}
+        onClose={() => setPaying(null)}
+        onConfirm={() => {
+          if (!paying) return
+          setPaying(null)
+          record(paying).catch(() => {})
+        }}>
+        <p className="text-sm text-(--muted)">
+          {paying && (() => {
+            const payee = members.find((m) => m.id === paying.to)
+            const confirmsNow = payee?.user_id ? payee.user_id === user.id : isCreator
+            return confirmsNow
+              ? 'This counts as confirmed straight away. The app has no undo.'
+              : `It will show as awaiting confirmation until ${payee?.user_id ? name(paying.to) : 'the group creator'} confirms it.`
+          })()}
+        </p>
+      </ConfirmDialog>
 
       <h2 className="font-bold">Pending payments</h2>
       {pending.length === 0 && <p className="card">No payments waiting for confirmation.</p>}

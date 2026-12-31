@@ -189,60 +189,63 @@ export default function Group() {
         <>
           {claims.error && <ErrorBox error={claims.error} onRetry={() => claims.refetch()} />}
           <h2 className="font-bold">Members ({members.length})</h2>
-          {members.map((m) => (
-            <div key={m.id} className="card">
-              <Link to={`/groups/${groupId}/balance/${m.id}`} className="flex min-h-[44px] items-center justify-between gap-2">
-                <span className="flex min-w-0 items-center gap-3">
-                  <Avatar name={m.display_name} />
-                  <span className="min-w-0">
-                    <span className="block font-semibold">{m.display_name}</span>
-                    {m.user_id === user.id && <span className="rounded-full px-2 py-0.5 text-xs font-semibold bg-teal-100 text-teal-900 dark:bg-teal-950 dark:text-teal-200">You</span>}
-                    {!m.user_id && (m.pending_user_id
-                      ? <span className="rounded-full px-2 py-0.5 text-xs font-semibold bg-amber-100 text-amber-950 dark:bg-amber-950 dark:text-amber-200">Claim pending</span>
-                      : <span className="rounded-full px-2 py-0.5 text-xs font-semibold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200">Unclaimed</span>)}
+          {members.map((m) => {
+            // Paid but not yet confirmed: show it, and remind only for what is left over
+            const awaiting = settlements.filter((s) => s.status === 'pending' && s.from_member === m.id)
+              .reduce((t, s) => t + s.amount_paise, 0)
+            const toRemind = -balances[m.id] - awaiting
+            return (
+              <div key={m.id} className="card">
+                <Link to={`/groups/${groupId}/balance/${m.id}`} className="flex min-h-[44px] items-center justify-between gap-2">
+                  <span className="flex min-w-0 items-center gap-3">
+                    <Avatar name={m.display_name} />
+                    <span className="min-w-0">
+                      <span className="block font-semibold">{m.display_name}</span>
+                      {m.user_id === user.id && <span className="rounded-full px-2 py-0.5 text-xs font-semibold bg-teal-100 text-teal-900 dark:bg-teal-950 dark:text-teal-200">You</span>}
+                      {!m.user_id && (m.pending_user_id
+                        ? <span className="rounded-full px-2 py-0.5 text-xs font-semibold bg-amber-100 text-amber-950 dark:bg-amber-950 dark:text-amber-200">Claim pending</span>
+                        : <span className="rounded-full px-2 py-0.5 text-xs font-semibold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200">Unclaimed</span>)}
+                      {awaiting > 0 && <span className="block text-xs font-medium text-amber-800 dark:text-amber-300">Paid {formatPaise(awaiting)}, awaiting confirmation</span>}
+                    </span>
                   </span>
-                </span>
-                <span className={balances[m.id] < 0 ? 'shrink-0 text-red-700 dark:text-red-400' : balances[m.id] > 0 ? 'shrink-0 text-teal-800 dark:text-teal-400' : 'shrink-0 text-(--muted)'}>
-                  {balances[m.id] > 0 ? '+' : ''}{formatPaise(balances[m.id])}
-                </span>
-              </Link>
-              {(() => {
-                const showRemind = mine > 0 && balances[m.id] < 0
-                  && !settlements.some((s) => s.status === 'pending' && s.from_member === m.id)
-                return m.user_id !== user.id && (isCreator || showRemind) && (
+                  <span className={balances[m.id] < 0 ? 'shrink-0 text-red-700 dark:text-red-400' : balances[m.id] > 0 ? 'shrink-0 text-teal-800 dark:text-teal-400' : 'shrink-0 text-(--muted)'}>
+                    {balances[m.id] > 0 ? '+' : ''}{formatPaise(balances[m.id])}
+                  </span>
+                </Link>
+                {m.user_id !== user.id && (isCreator || (mine > 0 && toRemind > 0)) && (
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     {isCreator && (
                       <button type="button" className="min-h-[44px] min-w-[44px] text-sm text-red-700 underline dark:text-red-400" disabled={action.isPending}
                         onClick={() => setRemoving(m.id)}>Remove</button>
                     )}
-                    {showRemind && (
+                    {mine > 0 && toRemind > 0 && (
                       <a className="ml-auto flex min-h-[44px] min-w-[44px] items-center gap-1.5 rounded-lg border border-(--accent) px-3 text-sm font-semibold text-(--accent)"
                         aria-label={`Remind ${m.display_name} on WhatsApp`} target="_blank" rel="noopener noreferrer"
-                        href={`https://wa.me/?text=${encodeURIComponent(`Hi ${m.display_name}, you owe ${formatPaise(-balances[m.id])} in ${group.name}. Check settle-up here: ${window.location.origin}/groups/${groupId}/settle`)}`}>
+                        href={`https://wa.me/?text=${encodeURIComponent(`Hi ${m.display_name}, you owe ${formatPaise(toRemind)} in ${group.name}. Check settle-up here: ${window.location.origin}/groups/${groupId}/settle`)}`}>
                         <Icon name="chat" className="size-4" />Remind
                       </a>
                     )}
                   </div>
-                )
-              })()}
-              {isCreator && m.pending_user_id && (() => {
-                const who = claims.data?.find((c) => c.member_id === m.id)
-                return (
-                  <>
-                    <p className="mt-2 break-all text-sm">{who ? `Requested by ${who.claimant_name || 'no name'} (${who.claimant_email ?? 'no email'})` : 'Loading who asked…'}</p>
-                    <div className="mt-2 flex gap-2">
-                      {[true, false].map((ok) => (
-                        <button key={String(ok)} type="button" className={ok ? 'btn' : 'btn-alt'} disabled={action.isPending || !who}
-                          onClick={() => action.mutate({ fn: 'review_member_claim', args: { p_member_id: m.id, p_approve: ok } })}>
-                          {ok ? 'Approve' : 'Reject'}
-                        </button>
-                      ))}
-                    </div>
-                  </>
-                )
-              })()}
-            </div>
-          ))}
+                )}
+                {isCreator && m.pending_user_id && (() => {
+                  const who = claims.data?.find((c) => c.member_id === m.id)
+                  return (
+                    <>
+                      <p className="mt-2 break-all text-sm">{who ? `Requested by ${who.claimant_name || 'no name'} (${who.claimant_email ?? 'no email'})` : 'Loading who asked…'}</p>
+                      <div className="mt-2 flex gap-2">
+                        {[true, false].map((ok) => (
+                          <button key={String(ok)} type="button" className={ok ? 'btn' : 'btn-alt'} disabled={action.isPending || !who}
+                            onClick={() => action.mutate({ fn: 'review_member_claim', args: { p_member_id: m.id, p_approve: ok } })}>
+                            {ok ? 'Approve' : 'Reject'}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )
+                })()}
+              </div>
+            )
+          })}
           <ConfirmDialog open={!!removing} title={`Remove ${members.find((m) => m.id === removing)?.display_name ?? 'member'}?`}
             action={action.isPending ? 'Removing…' : 'Remove'} disabled={action.isPending}
             onClose={() => setRemoving('')}

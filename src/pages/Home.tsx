@@ -10,6 +10,13 @@ import { useAuth } from '../components/AuthProvider'
 import { Avatar, Icon } from '../components/Icons'
 import { ErrorBox, Loading, StaleBanner } from '../components/Status'
 
+// Accepts a bare code, an invite link, or the whole WhatsApp message
+// (a single-line input drops the line breaks, so "Code:" can follow the link with no space)
+function inviteCodeFrom(text: string) {
+  const found = text.match(/Code:\s*([A-Za-z0-9-]+)\s*$/i) ?? text.match(/\/join\/([A-Za-z0-9-]+)/i)
+  return (found?.[1] ?? text).replace(/[\s-]/g, '')
+}
+
 export default function Home() {
   const user = useAuth().user!
   const navigate = useNavigate()
@@ -148,12 +155,12 @@ export default function Home() {
       {showJoin && (
         <form className="card space-y-2" onSubmit={(e) => {
           e.preventDefault()
-          const code = String(new FormData(e.currentTarget).get('code')).replace(/[\s-]/g, '')
+          const code = inviteCodeFrom(String(new FormData(e.currentTarget).get('code')))
           if (code) navigate(`/join/${encodeURIComponent(code)}`)
         }}>
           <h2 className="font-bold">Join with code</h2>
-          <label className="block">Invite code
-            <input className="input mt-1" name="code" required autoFocus placeholder="e.g. ABCD2345" autoCapitalize="characters" autoComplete="off" />
+          <label className="block">Invite code or link
+            <input className="input mt-1" name="code" required autoFocus placeholder="e.g. ABCD2345 or a pasted link" autoCapitalize="characters" autoComplete="off" />
           </label>
           <button className="btn-alt">Find group</button>
         </form>

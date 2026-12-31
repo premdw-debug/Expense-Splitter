@@ -50,6 +50,12 @@ export default function Join() {
       ) : (
         <>
           {names.length > 0 && <h2 className="font-bold">Are you one of these?</h2>}
+          {!user && names.length > 0 && (
+            <Link className="inline-flex min-h-[44px] items-center font-semibold text-(--accent) underline"
+              to={`/login?next=${encodeURIComponent(`/join/${inviteCode ?? ''}`)}`}>
+              Sign in to claim your name
+            </Link>
+          )}
           {names.map((m) => (
             <button key={m.id} type="button" className="btn-alt flex items-center justify-center gap-2" disabled={!user || m.has_pending_claim || join.isPending}
               onClick={() => join.mutate({ p_claim_member_id: m.id })}>
