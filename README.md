@@ -104,13 +104,13 @@ erDiagram
 - **Greedy (`greedySettleUp`):** Repeatedly matches the largest debtor with the largest creditor. Guaranteed at most $n - 1$ transfers for $n$ people.
 - **Exact (`exactSettleUp`):** Uses an **$O(n \cdot 2^n)$ bitmask dynamic programme** (up to 15 non-zero balances; falls back to Greedy above 15) to partition people into the maximum number of zero-sum subgroups ($k$). Minimum transfers = $n - k$. Transfers inside each subgroup are reconstructed from the optimal removal chain.
 
-**Demo test case** (balances `+6, +4, −4, −3, −3` rupees):
-- **Greedy:** 4 transfers (`+6` ↔ `−4`, `+4` ↔ `−3`, `+2` ↔ `−3`, `+1` ↔ `−1`)
-- **Exact:** 3 transfers (subgroups `{+4, −4}` → 1 transfer, `{+6, −3, −3}` → 2 transfers)
+**Demo test case** (`A: +6, B: +4, C: −4, D: −3, E: −3` rupees):
+- **Greedy:** 4 transfers (₹4 C→A, ₹3 D→B, ₹2 E→A, ₹1 E→B)
+- **Exact:** 3 transfers (subgroups `{B: +4, C: −4}` → ₹4 C→B; `{A: +6, D: −3, E: −3}` → ₹3 D→A, ₹3 E→A)
 
 ## Run Locally
 1. Create a Supabase project and run the SQL migrations **in exact order** in the SQL Editor:
-   `001_initial_schema.sql` → `002_grants.sql` → `003_security_and_phase2.sql` → `004_phase3_settle_up.sql` → `005_fixes.sql` → `006_snapshot_date_category.sql` → `007_join_code_expiry.sql` → `008_revoke_anon_rpc_execute.sql`.
+   `001_initial_schema.sql` → `002_grants.sql` → `003_security_and_phase2.sql` → `004_phase3_settle_up.sql` → `005_fixes.sql` → `006_snapshot_date_category.sql` → `007_join_code_expiry.sql` → `008_revoke_anon_rpc_execute.sql` → `009_soft_delete_optimistic_lock.sql`.
 2. Under **Authentication → URL Configuration**, set your Site URL to `http://localhost:5173` and add `http://localhost:5173/**` (plus your Vercel URL after deploy) to Redirect URLs. Enable Google OAuth if needed (email magic link works without it).
 3. Copy `.env.example` to `.env` and fill in `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (never put the `service_role` key in the frontend or Git).
 4. Install, run, and verify:

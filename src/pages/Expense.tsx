@@ -81,7 +81,10 @@ function ExpenseForm({ groupId, members, meId, expense }: Props) {
   })
   const remove = useMutation({
     mutationFn: async () => {
-      const { error } = await supabase.rpc('soft_delete_expense', { p_expense_id: expense!.id })
+      const { error } = await supabase.rpc('soft_delete_expense', {
+        p_expense_id: expense!.id,
+        p_expected_updated_at: loadedAt,
+      })
       if (error) throw error
     },
     onSuccess: done,
