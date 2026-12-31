@@ -13,9 +13,19 @@ export function Layout() {
         <Link to="/" className="flex min-h-[44px] items-center text-lg font-bold text-teal-900 dark:text-teal-300">Expense Splitter</Link>
         <div className="flex items-center gap-3">
           <button type="button" onClick={toggle} aria-pressed={theme === 'dark'}
+            title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
             aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            className="flex min-h-[44px] items-center rounded-lg border border-teal-900/20 px-3 text-sm font-medium text-teal-900 dark:border-slate-700 dark:text-slate-200">
-            {theme === 'dark' ? 'Light' : 'Dark'}
+            className="flex size-[44px] items-center justify-center rounded-lg border border-teal-900/20 text-teal-900 dark:border-slate-700 dark:text-slate-200">
+            {theme === 'dark' ? (
+              <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+              </svg>
+            )}
           </button>
           {user && <Link to="/profile" className="flex min-h-[44px] items-center font-medium underline">Profile</Link>}
         </div>
