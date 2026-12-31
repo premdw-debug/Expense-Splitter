@@ -20,6 +20,7 @@ function describe({ action, details: d }: Row, members: Member[], settlements: S
     group_created: `created the group ${text(d.name, '')}`,
     member_added: `added ${who}`,
     member_removed: `removed ${who}`,
+    member_left: `left the group (${who})`,
     invite_reset: 'made a new invite code',
     member_joined: `joined as ${who}`,
     claim_approved: `approved the claim for ${who}`,

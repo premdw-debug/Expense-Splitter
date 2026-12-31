@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { QRCodeSVG } from 'qrcode.react'
 import { supabase } from '../lib/supabase'
@@ -12,6 +12,7 @@ import { BackLink, ErrorBox, Loading } from '../components/Status'
 export default function Group() {
   const groupId = useParams().groupId!
   const user = useAuth().user!
+  const navigate = useNavigate()
   const query = useGroupData(groupId, user.id)
   const queryClient = useQueryClient()
   const [name, setName] = useState('')
@@ -19,6 +20,9 @@ export default function Group() {
   const [removing, setRemoving] = useState('')
   const [days, setDays] = useState('7')
   const [showQr, setShowQr] = useState(false)
+  const [showDelete, setShowDelete] = useState(false)
+  const [confirmName, setConfirmName] = useState('')
+  const [showLeave, setShowLeave] = useState(false)
   // One mutation for both member RPCs
   const action = useMutation({
     mutationFn: async ({ fn, args }: { fn: string; args: object }) => {
@@ -42,6 +46,21 @@ export default function Group() {
     },
   })
 
+  const exitGroup = useMutation({
+    mutationFn: async ({ fn, args }: { fn: 'delete_group' | 'leave_group'; args: object }) => {
+      const { error } = await supabase.rpc(fn, args)
+      if (error) throw error
+    },
+    onSuccess: async () => {
+      queryClient.removeQueries({ queryKey: ['group', groupId] })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['groups'] }),
+        queryClient.invalidateQueries({ queryKey: ['totals'] }),
+      ])
+      navigate('/', { replace: true })
+    },
+  })
+
   if (!query.data) return query.error
     ? <ErrorBox error={query.error} onRetry={() => query.refetch()} /> : <Loading />
   const { group, members, expenses, settlements } = query.data
@@ -51,6 +70,11 @@ export default function Group() {
   const myId = members.find((m) => m.user_id === user.id)?.id
   const mine = balances[myId ?? ''] ?? 0
   const isCreator = group.created_by === user.id
+  const unsettledCount = members.filter((m) => balances[m.id] !== 0).length
+  const hasMyPending = myId != null && settlements.some(
+    (s) => s.status === 'pending' && (s.from_member === myId || s.to_member === myId),
+  )
+  const canLeave = !isCreator && myId != null && mine === 0 && !hasMyPending
   const link = `${window.location.origin}/join/${group.invite_code}`
   const waInviteUrl = `https://wa.me/?text=${encodeURIComponent(`Join "${group.name}" on Expense Splitter!\nLink: ${link}\nCode: ${group.invite_code}`)}`
   const expires = group.invite_expires_at ? new Date(group.invite_expires_at) : null
@@ -188,6 +212,81 @@ export default function Group() {
           </Link>
         )
       })}
+
+      <section className="card space-y-2 border-red-200 dark:border-red-900/60">
+        <h2 className="font-bold text-red-700 dark:text-red-400">{isCreator ? 'Delete group' : 'Leave group'}</h2>
+        {isCreator ? (
+          showDelete ? (
+            <div className="space-y-2">
+              {unsettledCount > 0 && (
+                <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800 dark:bg-red-950/60 dark:text-red-200">
+                  {unsettledCount} {unsettledCount === 1 ? 'member still has' : 'members still have'} an unsettled balance.
+                </p>
+              )}
+              <p className="text-sm text-slate-600 dark:text-slate-400">
+                This permanently deletes the group, all expenses, splits, payments, and activity history for everyone.
+              </p>
+              <label className="block text-sm">
+                Type <strong>{group.name}</strong> to confirm
+                <input className="input mt-1" value={confirmName} onChange={(e) => setConfirmName(e.target.value)}
+                  placeholder={group.name} autoComplete="off" />
+              </label>
+              <div className="flex gap-2">
+                <button type="button" className="min-h-[44px] w-full rounded-lg bg-red-700 px-4 py-3 font-semibold text-white disabled:opacity-50 dark:bg-red-600"
+                  disabled={exitGroup.isPending || confirmName.trim() !== group.name.trim()}
+                  onClick={() => exitGroup.mutate({ fn: 'delete_group', args: { p_group_id: groupId, p_confirm_name: confirmName } })}>
+                  {exitGroup.isPending ? 'Deleting…' : 'Yes, delete group'}
+                </button>
+                <button type="button" className="btn-alt" disabled={exitGroup.isPending}
+                  onClick={() => { setShowDelete(false); setConfirmName('') }}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button type="button"
+              className="min-h-[44px] w-full rounded-lg border border-red-700 px-4 py-3 font-semibold text-red-700 dark:border-red-400 dark:text-red-400"
+              onClick={() => setShowDelete(true)}>
+              Delete group
+            </button>
+          )
+        ) : (
+          <>
+            {!canLeave && (
+              <p className="text-sm text-slate-600 dark:text-slate-400">
+                {mine !== 0
+                  ? `Settle your balance to ₹0.00 before leaving (currently ${mine > 0 ? 'owed ' : 'owe '}${formatPaise(Math.abs(mine))}).`
+                  : 'Resolve your pending payments before leaving.'}
+              </p>
+            )}
+            {showLeave ? (
+              <div className="space-y-2">
+                <p className="text-sm text-slate-600 dark:text-slate-400">
+                  You will lose access to this group. If you have past expenses or payments, your name stays listed so everyone else’s balances stay accurate.
+                </p>
+                <div className="flex gap-2">
+                  <button type="button" className="min-h-[44px] w-full rounded-lg bg-red-700 px-4 py-3 font-semibold text-white disabled:opacity-50 dark:bg-red-600"
+                    disabled={exitGroup.isPending || !canLeave}
+                    onClick={() => exitGroup.mutate({ fn: 'leave_group', args: { p_group_id: groupId } })}>
+                    {exitGroup.isPending ? 'Leaving…' : 'Yes, leave group'}
+                  </button>
+                  <button type="button" className="btn-alt" disabled={exitGroup.isPending}
+                    onClick={() => setShowLeave(false)}>
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button type="button" disabled={!canLeave}
+                className="min-h-[44px] w-full rounded-lg border border-red-700 px-4 py-3 font-semibold text-red-700 disabled:opacity-50 dark:border-red-400 dark:text-red-400"
+                onClick={() => setShowLeave(true)}>
+                Leave group
+              </button>
+            )}
+          </>
+        )}
+        {exitGroup.error && <ErrorBox error={exitGroup.error} />}
+      </section>
     </>
   )
 }

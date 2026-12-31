@@ -9,7 +9,7 @@ A mobile-first, installable web app (PWA) for IIT Roorkee hostel groups to split
 
 ## Features
 - **Auth & onboarding:** Google sign-in and passwordless email magic link via Supabase Auth; safe internal redirect validation.
-- **Groups & invites:** Create groups, share WhatsApp invite links or short 8-character uppercase join codes (no `0/O`, `1/I/L` lookalikes) with optional **1-day, 7-day, or never** expiry; creators can remove members (preserving ledger rows if they have history) and regenerate codes.
+- **Groups & invites:** Create groups, share WhatsApp invite links, **Join QR**, or short 8-character uppercase join codes (no `0/O`, `1/I/L` lookalikes) with optional **1-day, 7-day, or never** expiry; creators can remove members (preserving ledger rows if they have history), regenerate codes, and **delete groups** (exact name confirmation); settled members with no pending payments can **leave groups**.
 - **Unclaimed members & claims:** Add hostel mates without accounts yet; they can request to claim their name later, and the group creator sees the claimant's name/email before approving or rejecting.
 - **Expenses & splits:** Equal, exact, percentage, and **shares** (`2:1:1`) splits stored in **whole paise** (no floating-point rupee math). Deterministic leftover-paise ordering (`created_at`, then `id`) and largest-remainder rounding with `BigInt` overflow protection. Auto-focuses Amount and defaults blank titles to the selected category.
 - **Idempotency & edit safety:** Unique `request_key` prevents duplicate expenses/settlements on double-taps or network retries; mismatched retries fail loudly. Optimistic locking (`updated_at`) prevents silent concurrent overwrites and stale deletes.
@@ -110,7 +110,7 @@ erDiagram
 
 ## Run Locally
 1. Create a Supabase project and run the SQL migrations **in exact order** in the SQL Editor:
-   `001_initial_schema.sql` → `002_grants.sql` → `003_security_and_phase2.sql` → `004_phase3_settle_up.sql` → `005_fixes.sql` → `006_snapshot_date_category.sql` → `007_join_code_expiry.sql` → `008_revoke_anon_rpc_execute.sql` → `009_soft_delete_optimistic_lock.sql` → `010_shares_split_type.sql`.
+   `001_initial_schema.sql` → `002_grants.sql` → `003_security_and_phase2.sql` → `004_phase3_settle_up.sql` → `005_fixes.sql` → `006_snapshot_date_category.sql` → `007_join_code_expiry.sql` → `008_revoke_anon_rpc_execute.sql` → `009_soft_delete_optimistic_lock.sql` → `010_shares_split_type.sql` → `011_delete_and_leave_group.sql`.
 2. Under **Authentication → URL Configuration**, set your Site URL to `http://localhost:5173` and add `http://localhost:5173/**` (plus your Vercel URL after deploy) to Redirect URLs. Enable Google OAuth if needed (email magic link works without it).
 3. Copy `.env.example` to `.env` and fill in `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (never put the `service_role` key in the frontend or Git).
 4. Install, run, and verify:
