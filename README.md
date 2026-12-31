@@ -3,7 +3,7 @@
 A mobile-first, installable web app (PWA) for IIT Roorkee hostel groups to split and settle shared bills with zero rounding errors. Built for **Tinkering Lab IITR Winter Open Projects 2026**.
 
 ## Live Demo & Media
-- **Live app:** *(add deployed Vercel URL after Phase 5 deploy)*
+- **Live app:** https://expense-splitter-ashen-eta.vercel.app
 - **2-minute demo video:** *(add video link)*
 - **Screenshots:** *(add mobile screenshots at 360 px width: Home, Group, Add Expense, Settle Up, Breakdown)*
 
