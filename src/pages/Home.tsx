@@ -7,7 +7,7 @@ import { fetchAll } from '../lib/fetchAll'
 import { computeBalances, formatPaise } from '../lib/money'
 import type { Expense, Group, Member, Settlement, Split } from '../types/db'
 import { useAuth } from '../components/AuthProvider'
-import { ErrorBox, Loading } from '../components/Status'
+import { ErrorBox, Loading, StaleBanner } from '../components/Status'
 
 export default function Home() {
   const user = useAuth().user!
@@ -87,7 +87,9 @@ export default function Home() {
   return (
     <>
       <h1 className="text-2xl font-bold">Your groups</h1>
-      {totals.error && <ErrorBox error={totals.error} onRetry={() => totals.refetch()} />}
+      {totals.isRefetchError && totals.data ? (
+        <StaleBanner onRetry={() => totals.refetch()} />
+      ) : totals.error && <ErrorBox error={totals.error} onRetry={() => totals.refetch()} />}
       {totals.data && (
         <dl className="grid gap-3 sm:grid-cols-2">
           <div className="card">
@@ -112,7 +114,7 @@ export default function Home() {
         const balClass = bal === undefined ? ''
           : bal > 0 ? 'text-teal-800 dark:text-teal-400'
             : bal < 0 ? 'text-red-700 dark:text-red-400'
-              : 'text-slate-600 dark:text-slate-400'
+              : 'text-(--muted)'
         return (
           <Link key={g.id} to={`/groups/${g.id}`} className="card flex items-center justify-between gap-2">
             <span className="min-w-0 font-semibold">{g.name}</span>

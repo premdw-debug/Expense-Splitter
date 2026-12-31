@@ -23,6 +23,15 @@ export function ErrorBox({ error, onRetry }: { error: { message: string }; onRet
   )
 }
 
+export function StaleBanner({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div role="status" className="flex items-center justify-between gap-2 rounded-lg border border-amber-500/50 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:bg-amber-950/50 dark:text-amber-200">
+      <span>Couldn’t refresh latest data. Showing last loaded version.</span>
+      <button type="button" onClick={onRetry} className="min-h-[36px] shrink-0 font-semibold underline">Retry</button>
+    </div>
+  )
+}
+
 export function GroupNav({ id, pending = 0 }: { id: string; pending?: number }) {
   const { pathname, search } = useLocation()
   const base = `/groups/${id}`

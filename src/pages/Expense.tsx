@@ -131,18 +131,23 @@ function ExpenseForm({ groupId, members, meId, expense }: Props) {
           {members.map((m) => <option key={m.id} value={m.id}>{m.display_name}</option>)}
         </select>
       </label>
-      <div className="grid grid-cols-2 gap-2">
-        <label className="block">Date
-          <input className="input mt-1" type="date" required value={spentOn} onChange={(e) => setSpentOn(e.target.value)} />
-        </label>
-        <label className="block">Category
-          <select className="input mt-1" value={category} onChange={(e) => setCategory(e.target.value)}>
-            {(CATEGORIES.includes(category) ? CATEGORIES : [category, ...CATEGORIES]).map((c) => (
-              <option key={c} value={c}>{c[0].toUpperCase() + c.slice(1)}</option>
-            ))}
-          </select>
-        </label>
-      </div>
+      <label className="block">Date
+        <input className="input mt-1" type="date" required value={spentOn} onChange={(e) => setSpentOn(e.target.value)} />
+      </label>
+      <fieldset>
+        <legend className="mb-1 font-bold">Category</legend>
+        <div className="flex flex-wrap gap-2">
+          {(CATEGORIES.includes(category) ? CATEGORIES : [category, ...CATEGORIES]).map((c) => (
+            <button key={c} type="button" aria-pressed={category === c}
+              onClick={() => setCategory(c)}
+              className={category === c
+                ? 'min-h-[40px] rounded-full bg-(--accent) px-3.5 text-sm font-semibold text-(--on-accent)'
+                : 'min-h-[40px] rounded-full border border-(--line) bg-(--surface) px-3.5 text-sm font-medium text-(--text)'}>
+              {c[0].toUpperCase() + c.slice(1)}
+            </button>
+          ))}
+        </div>
+      </fieldset>
       <fieldset>
         <legend className="mb-1 font-bold">Split</legend>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">

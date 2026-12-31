@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { formatPaise } from '../lib/money'
 import { useGroupData } from '../lib/useGroupData'
 import { useAuth } from '../components/AuthProvider'
-import { BackLink, ErrorBox, GroupNav, Loading } from '../components/Status'
+import { BackLink, ErrorBox, GroupNav, Loading, StaleBanner } from '../components/Status'
 import type { Activity as Row, Expense, Member, Settlement, Split } from '../types/db'
 
 type Filter = 'all' | 'expenses' | 'payments' | 'members' | 'deleted'
@@ -116,9 +116,10 @@ export default function Activity() {
   const error = group.error ?? (filter === 'deleted' ? deleted.error : log.error)
   if (!group.data || (filter !== 'deleted' && !log.data))
     return <>{header}{error ? <ErrorBox error={error} onRetry={() => { group.refetch(); log.refetch() }} /> : <Loading />}</>
-  const { members, settlements } = group.data
+  const { members, expenses, settlements } = group.data
   if (!group.data.group) return <>{header}<p className="card">Group not found, or you are not a member.</p></>
 
+  const liveExpenseIds = new Set(expenses.map((e) => e.id))
   const memberName = (id: string) => members.find((m) => m.id === id)?.display_name ?? 'A member'
   const actorName = (actorId: string) => members.find((m) => m.user_id === actorId)?.display_name ?? 'A member'
   const needle = search.trim().toLowerCase()
@@ -140,6 +141,9 @@ export default function Activity() {
   return (
     <>
       {header}
+      {(group.isRefetchError || (filter !== 'deleted' && log.isRefetchError)) && (
+        <StaleBanner onRetry={() => { group.refetch(); if (filter !== 'deleted') log.refetch() }} />
+      )}
       <h2 className="text-xl font-bold">History</h2>
       <div className="flex flex-wrap gap-2" role="group" aria-label="Filter history">
         {FILTER_LABELS.map((f) => (
@@ -184,24 +188,38 @@ export default function Activity() {
               {allItems.length === 0 ? 'Nothing has happened yet.' : 'No matching history found.'}
             </p>
           )}
-          {filteredItems.map((a) => (
-            <div key={a.id} className="card space-y-1">
-              <p><strong>{actorName(a.actor)}</strong> {describe(a, members, settlements)}</p>
-              <small className="block text-(--muted)">
-                {new Date(a.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
-              </small>
-              {a.details.before != null && a.details.after != null && (
-                <dl className="grid gap-2 pt-1 text-sm sm:grid-cols-2">
-                  {(['before', 'after'] as const).map((k) => (
-                    <div key={k} className={`rounded-lg border-l-4 bg-(--bg) p-2 ${k === 'before' ? 'border-red-500' : 'border-teal-600'}`}>
-                      <dt className="font-semibold">{k === 'before' ? 'Before' : 'After'}</dt>
-                      <dd>{formatSnapshot(a.details[k] as Snapshot, memberName)}</dd>
-                    </div>
-                  ))}
-                </dl>
-              )}
-            </div>
-          ))}
+          {filteredItems.map((a) => {
+            const expenseId = typeof a.details.expense_id === 'string' ? a.details.expense_id : null
+            const canOpenExpense = expenseId != null
+              && (a.action === 'expense_added' || a.action === 'expense_edited')
+              && liveExpenseIds.has(expenseId)
+            return (
+              <div key={a.id} className="card space-y-1">
+                <div className="flex items-start justify-between gap-2">
+                  <p className="min-w-0"><strong>{actorName(a.actor)}</strong> {describe(a, members, settlements)}</p>
+                  {canOpenExpense && (
+                    <Link to={`/groups/${groupId}/expenses/${expenseId}`}
+                      className="shrink-0 text-sm font-medium text-(--accent) underline">
+                      View
+                    </Link>
+                  )}
+                </div>
+                <small className="block text-(--muted)">
+                  {new Date(a.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
+                </small>
+                {a.details.before != null && a.details.after != null && (
+                  <dl className="grid gap-2 pt-1 text-sm sm:grid-cols-2">
+                    {(['before', 'after'] as const).map((k) => (
+                      <div key={k} className={`rounded-lg border-l-4 bg-(--bg) p-2 ${k === 'before' ? 'border-red-500' : 'border-teal-600'}`}>
+                        <dt className="font-semibold">{k === 'before' ? 'Before' : 'After'}</dt>
+                        <dd>{formatSnapshot(a.details[k] as Snapshot, memberName)}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
+              </div>
+            )
+          })}
           {log.hasNextPage && (
             <button type="button" className="btn-alt" disabled={log.isFetchingNextPage}
               onClick={() => log.fetchNextPage()}>

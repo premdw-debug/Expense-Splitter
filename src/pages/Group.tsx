@@ -7,7 +7,7 @@ import { computeBalances, formatPaise } from '../lib/money'
 import { buildGroupCsv, csvFilename, downloadCsv } from '../lib/csv'
 import { useGroupData } from '../lib/useGroupData'
 import { useAuth } from '../components/AuthProvider'
-import { BackLink, ErrorBox, GroupNav, Loading } from '../components/Status'
+import { BackLink, ErrorBox, GroupNav, Loading, StaleBanner } from '../components/Status'
 import { ConfirmDialog, toast } from '../components/ui'
 
 export default function Group() {
@@ -101,6 +101,7 @@ export default function Group() {
   return (
     <>
       <BackLink to="/">All groups</BackLink>
+      {query.isRefetchError && <StaleBanner onRetry={() => query.refetch()} />}
       <h1 className="text-2xl font-bold">{group.name}</h1>
       <Link to={myId ? `/groups/${groupId}/balance/${myId}` : '#'} className="card">
         <span className="block text-sm text-(--muted)">Your balance</span>

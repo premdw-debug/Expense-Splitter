@@ -9,7 +9,7 @@ import { buildUpiLink } from '../lib/upi'
 import { useGroupData } from '../lib/useGroupData'
 import { uuid } from '../lib/uuid'
 import { useAuth } from '../components/AuthProvider'
-import { BackLink, ErrorBox, GroupNav, Loading } from '../components/Status'
+import { BackLink, ErrorBox, GroupNav, Loading, StaleBanner } from '../components/Status'
 import { toast } from '../components/ui'
 
 export default function SettleUp() {
@@ -110,6 +110,9 @@ export default function SettleUp() {
   return (
     <>
       <BackLink to="/">All groups</BackLink>
+      {(query.isRefetchError || upi.isRefetchError) && (
+        <StaleBanner onRetry={() => { query.refetch(); if (userIds.length) upi.refetch() }} />
+      )}
       <h1 className="text-2xl font-bold">{group.name}</h1>
       <GroupNav id={groupId} pending={pendingClaimsCount} />
       <h2 className="text-xl font-bold">Settle up</h2>

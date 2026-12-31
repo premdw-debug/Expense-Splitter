@@ -3,7 +3,7 @@ import { computeBreakdown } from '../lib/breakdown'
 import { computeBalances, formatPaise } from '../lib/money'
 import { useGroupData } from '../lib/useGroupData'
 import { useAuth } from '../components/AuthProvider'
-import { BackLink, ErrorBox, Loading } from '../components/Status'
+import { BackLink, ErrorBox, Loading, StaleBanner } from '../components/Status'
 
 const signed = (p: number) => `${p > 0 ? '+' : ''}${formatPaise(p)}`
 
@@ -25,6 +25,7 @@ export default function Breakdown() {
   return (
     <>
       {back}
+      {query.isRefetchError && <StaleBanner onRetry={() => query.refetch()} />}
       <h1 className="text-2xl font-bold">Why this balance?</h1>
       <div className="card">
         <p className="text-sm text-(--muted)"><strong>{member.display_name}</strong> {balance === 0 ? 'is settled up' : balance > 0 ? 'is owed' : 'owes'}</p>
