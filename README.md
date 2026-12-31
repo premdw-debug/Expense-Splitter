@@ -8,12 +8,12 @@ A mobile-first, installable web app (PWA) for IIT Roorkee hostel groups to split
 - **Screenshots:** *(add mobile screenshots at 360 px width: Home, Group, Add Expense, Settle Up, Breakdown)*
 
 ## Features
-- **Auth & onboarding:** Google sign-in and passwordless email magic link via Supabase Auth; safe internal redirect validation.
-- **Groups & invites:** Create groups, share WhatsApp invite links, **Join QR**, or short 8-character uppercase join codes (no `0/O`, `1/I/L` lookalikes) with optional **1-day, 7-day, or never** expiry; creators can remove members (preserving ledger rows if they have history), regenerate codes, and **delete groups** (exact name confirmation); settled members with no pending payments can **leave groups**.
+- **Auth & onboarding:** Google sign-in and passwordless email magic link via Supabase Auth; safe internal redirect validation; validated UPI IDs (`name@bank`) in Profile.
+- **Groups & invites:** Home screen with coloured totals, per-group balance cards, and collapsible Create/Join forms. Create groups, share WhatsApp invite links, **Join QR**, or short 8-character uppercase join codes (no `0/O`, `1/I/L` lookalikes) with optional **1-day, 7-day, or never** expiry; creators can remove members (preserving ledger rows if they have history), regenerate codes, and **delete groups** (exact name confirmation); settled members with no pending payments can **leave groups**.
 - **Unclaimed members & claims:** Add hostel mates without accounts yet; they can request to claim their name later, and the group creator sees the claimant's name/email before approving or rejecting.
 - **Expenses & splits:** Equal, exact, percentage, and **shares** (`2:1:1`) splits stored in **whole paise** (no floating-point rupee math). Deterministic leftover-paise ordering (`created_at`, then `id`) and largest-remainder rounding with `BigInt` overflow protection. Auto-focuses Amount and defaults blank titles to the selected category.
 - **Idempotency & edit safety:** Unique `request_key` prevents duplicate expenses/settlements on double-taps or network retries; mismatched retries fail loudly. Optimistic locking (`updated_at`) prevents silent concurrent overwrites and stale deletes.
-- **Edit history & audit breakdown:** Before/after snapshots for every expense edit (including `spent_on` and `category`), a **"Why this balance?"** line-item proof, a group **Activity** log, and **CSV export** (formula-injection safe, UTF-8 BOM for Excel).
+- **History, audit breakdown & export:** Searchable **Activity & History** page with filter chips (`All`, `Expenses`, `Payments`, `Members`, `Deleted`), inline Before/After edit snapshots (including `spent_on` and `category`), paginated loading (50/page), a **Deleted** expenses view, a **"Why this balance?"** line-item proof, and **CSV export** (formula-injection safe, UTF-8 BOM for Excel).
 - **Settle-Up, WhatsApp & UPI:** Switch between **Greedy** and **Exact** minimum-transfer modes; pay via `upi://pay` deep link, QR code, or Copy UPI ID fallback; **Share on WhatsApp** + **Join QR** on the group page; **Remind on WhatsApp** on Settle Up; receiver-confirmed settlement workflow.
 - **Dark mode, pagination & PWA:** Persistent **Light / Dark** mode respecting system preference, paginated `fetchAll` queries bypassing Supabase's 1,000-row cap, and installable app shell (network-first navigation, no offline editing via `networkMode: 'always'`).
 
@@ -122,7 +122,7 @@ erDiagram
    ```
 
 ## Deploy (Vercel)
-Import your repository in Vercel with `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` set under **Environment Variables**. `vercel.json` handles SPA deep-link rewrites and keeps `/sw.js` uncached so PWA updates ship immediately. Always run new SQL migrations **before** deploying matching frontend code.
+Import your repository in Vercel (Production Branch: `app`) with `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` set under **Environment Variables**. `vercel.json` handles SPA deep-link rewrites and keeps `/sw.js` uncached so PWA updates ship immediately. Always run new SQL migrations **before** deploying matching frontend code.
 
 ## Known Limits
 - No offline editing, receipt scanning, chat, or multi-currency support.

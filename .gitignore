@@ -13,3 +13,7 @@ dist-ssr/
 # Logs & OS files
 *.log
 .DS_Store
+
+# Local notes & exports (never commit!)
+*groupchat*.txt
+*.pdf
