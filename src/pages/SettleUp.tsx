@@ -117,6 +117,11 @@ export default function SettleUp() {
         const payee = members.find((m) => m.id === t.to)!
         const vpa = upiRows.find((p) => p.id === payee.user_id)?.upi_id
         const link = vpa ? buildUpiLink(vpa, payee.display_name, t.amount_paise, group.name) : null
+        const settleUrl = `${window.location.origin}/groups/${groupId}/settle`
+        const remindText = me?.id === t.to
+          ? `Hi ${name(t.from)}, you owe ${formatPaise(t.amount_paise)} for ${group.name}. Settle up here: ${settleUrl}`
+          : `Reminder: ${name(t.from)} owes ${formatPaise(t.amount_paise)} to ${name(t.to)} for ${group.name}. Settle up here: ${settleUrl}`
+        const remindUrl = `https://wa.me/?text=${encodeURIComponent(remindText)}`
         return (
           <div key={id} className="card space-y-2">
             <p className="font-semibold">{name(t.from)} pays {name(t.to)} {formatPaise(t.amount_paise)}</p>
@@ -139,7 +144,9 @@ export default function SettleUp() {
                     : `${payee.display_name} has not added a UPI ID yet.`}
               </p>
             )}
-            {me?.id === t.from && <button className="btn" disabled={rpc.isPending} onClick={() => record(t).catch(() => {})}>I paid</button>}
+            {me?.id === t.from
+              ? <button className="btn" disabled={rpc.isPending} onClick={() => record(t).catch(() => {})}>I paid</button>
+              : <a className="btn-alt block text-center" href={remindUrl} target="_blank" rel="noopener noreferrer">Remind on WhatsApp</a>}
           </div>
         )
       })}

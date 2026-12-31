@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { QRCodeSVG } from 'qrcode.react'
 import { supabase } from '../lib/supabase'
 import { computeBalances, formatPaise } from '../lib/money'
 import { useGroupData } from '../lib/useGroupData'
@@ -16,6 +17,7 @@ export default function Group() {
   const [message, setMessage] = useState('')
   const [removing, setRemoving] = useState('')
   const [days, setDays] = useState('7')
+  const [showQr, setShowQr] = useState(false)
   // One mutation for both member RPCs
   const action = useMutation({
     mutationFn: async ({ fn, args }: { fn: string; args: object }) => {
@@ -49,6 +51,7 @@ export default function Group() {
   const mine = balances[myId ?? ''] ?? 0
   const isCreator = group.created_by === user.id
   const link = `${window.location.origin}/join/${group.invite_code}`
+  const waInviteUrl = `https://wa.me/?text=${encodeURIComponent(`Join "${group.name}" on Expense Splitter!\nLink: ${link}\nCode: ${group.invite_code}`)}`
   const expires = group.invite_expires_at ? new Date(group.invite_expires_at) : null
   const expired = !!expires && expires.getTime() <= Date.now()
 
@@ -129,7 +132,17 @@ export default function Group() {
           : <>
               <p>Code: <strong className="select-all break-all font-mono text-xl">{group.invite_code}</strong></p>
               <p className="text-sm text-slate-600">{expires ? `Works until ${expires.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}` : 'Does not expire'}</p>
-              <button className="btn-alt" onClick={copy}>Copy invite link</button>
+              <a className="btn block text-center" href={waInviteUrl} target="_blank" rel="noopener noreferrer">Share on WhatsApp</a>
+              <div className="flex gap-2">
+                <button type="button" className="btn-alt" onClick={copy}>Copy link</button>
+                <button type="button" className="btn-alt" onClick={() => setShowQr((v) => !v)}>{showQr ? 'Hide QR' : 'Join QR'}</button>
+              </div>
+              {showQr && (
+                <div className="rounded-lg bg-white p-3 text-center">
+                  <QRCodeSVG value={link} size={220} marginSize={4} className="mx-auto h-auto max-w-full" />
+                  <small className="mt-1 block text-slate-600">Scan to join {group.name}</small>
+                </div>
+              )}
             </>}
         {isCreator && <>
           <label className="block">New code works for

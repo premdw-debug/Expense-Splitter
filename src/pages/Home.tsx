@@ -1,5 +1,5 @@
 // Your groups, and the form to create one.
-import type { FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
@@ -13,6 +13,7 @@ export default function Home() {
   const user = useAuth().user!
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const [panel, setPanel] = useState<'none' | 'create' | 'join'>('none')
 
   // RLS only returns groups where you are a confirmed member
   const groups = useQuery({
@@ -48,10 +49,14 @@ export default function Home() {
         && memberIds.has(x.from_member)
         && memberIds.has(x.to_member))
       const balances = computeBalances(scopedMembers, scopedExpenses, scopedExpenses.flatMap((x) => x.splits), scopedSettlements)
-      const mine = scopedMembers.filter((x) => x.user_id === user.id).map((x) => balances[x.id] ?? 0)
+      const myRows = scopedMembers.filter((x) => x.user_id === user.id)
+      const byGroup: Record<string, number> = {}
+      for (const row of myRows) byGroup[row.group_id] = (byGroup[row.group_id] ?? 0) + (balances[row.id] ?? 0)
+      const mine = Object.values(byGroup)
       return {
         owed: mine.filter((v) => v > 0).reduce((t, v) => t + v, 0),
         owe: -mine.filter((v) => v < 0).reduce((t, v) => t + v, 0),
+        byGroup,
       }
     },
   })
@@ -76,38 +81,79 @@ export default function Home() {
     if (p_name && p_creator_name) create.mutate({ p_name, p_creator_name })
   }
 
+  const showCreate = panel === 'create'
+  const showJoin = panel === 'join'
+
   return (
     <>
       <h1 className="text-2xl font-bold">Your groups</h1>
       {totals.error && <ErrorBox error={totals.error} onRetry={() => totals.refetch()} />}
       {totals.data && (
         <div className="card flex justify-between gap-2 font-semibold">
-          <span>You are owed {formatPaise(totals.data.owed)}</span><span>You owe {formatPaise(totals.data.owe)}</span>
+          <span className="text-teal-800">You are owed {formatPaise(totals.data.owed)}</span>
+          <span className="text-red-700">You owe {formatPaise(totals.data.owe)}</span>
         </div>
       )}
       {groups.isPending && <Loading />}
       {groups.error && <ErrorBox error={groups.error} onRetry={() => groups.refetch()} />}
-      {groups.data?.length === 0 && <p className="card">No groups yet. Create your first one below.</p>}
-      {groups.data?.map((g) => <Link key={g.id} to={`/groups/${g.id}`} className="card font-semibold">{g.name}</Link>)}
+      {groups.data?.length === 0 && <p className="card">No groups yet. Create one or join with a code below.</p>}
+      {groups.data?.map((g) => {
+        const bal = totals.data?.byGroup[g.id]
+        const balLabel = bal === undefined ? null
+          : bal === 0 ? 'Settled up'
+            : bal > 0 ? `You are owed ${formatPaise(bal)}`
+              : `You owe ${formatPaise(-bal)}`
+        const balClass = bal === undefined ? ''
+          : bal > 0 ? 'text-teal-800'
+            : bal < 0 ? 'text-red-700'
+              : 'text-slate-600'
+        return (
+          <Link key={g.id} to={`/groups/${g.id}`} className="card flex items-center justify-between gap-2">
+            <span className="min-w-0 font-semibold">{g.name}</span>
+            {balLabel && <span className={`shrink-0 text-sm font-medium ${balClass}`}>{balLabel}</span>}
+          </Link>
+        )
+      })}
 
-      <form className="card space-y-2" onSubmit={(e) => {
-        e.preventDefault()
-        const code = String(new FormData(e.currentTarget).get('code')).replace(/[\s-]/g, '')
-        if (code) navigate(`/join/${encodeURIComponent(code)}`)
-      }}>
-        <h2 className="font-bold">Join with code</h2>
-        <input className="input" name="code" required aria-label="Invite code" placeholder="Invite code" autoCapitalize="characters" autoComplete="off" />
-        <button className="btn-alt">Find group</button>
-      </form>
+      <div className="flex gap-2">
+        <button type="button" className={showCreate ? 'btn' : 'btn-alt'} aria-expanded={showCreate}
+          onClick={() => setPanel(showCreate ? 'none' : 'create')}>
+          {showCreate ? 'Close' : 'Create group'}
+        </button>
+        <button type="button" className={showJoin ? 'btn' : 'btn-alt'} aria-expanded={showJoin}
+          onClick={() => setPanel(showJoin ? 'none' : 'join')}>
+          {showJoin ? 'Close' : 'Join with code'}
+        </button>
+      </div>
 
-      <form onSubmit={submit} className="card space-y-2">
-        <h2 className="font-bold">Create group</h2>
-        <input className="input" name="group" required aria-label="Group name" placeholder="Group name" />
-        <input className="input" name="you" required aria-label="Your name in this group" placeholder="Your name in this group"
-          defaultValue={user.user_metadata.full_name ?? ''} />
-        <button className="btn" disabled={create.isPending}>{create.isPending ? 'Creating…' : 'Create group'}</button>
-        {create.error && <ErrorBox error={create.error} />}
-      </form>
+      {showJoin && (
+        <form className="card space-y-2" onSubmit={(e) => {
+          e.preventDefault()
+          const code = String(new FormData(e.currentTarget).get('code')).replace(/[\s-]/g, '')
+          if (code) navigate(`/join/${encodeURIComponent(code)}`)
+        }}>
+          <h2 className="font-bold">Join with code</h2>
+          <label className="block">Invite code
+            <input className="input mt-1" name="code" required autoFocus placeholder="e.g. ABCD2345" autoCapitalize="characters" autoComplete="off" />
+          </label>
+          <button className="btn-alt">Find group</button>
+        </form>
+      )}
+
+      {showCreate && (
+        <form onSubmit={submit} className="card space-y-2">
+          <h2 className="font-bold">Create group</h2>
+          <label className="block">Group name
+            <input className="input mt-1" name="group" required autoFocus placeholder="e.g. Goa trip, Room 204" />
+          </label>
+          <label className="block">Your name in this group
+            <input className="input mt-1" name="you" required placeholder="Your name"
+              defaultValue={user.user_metadata.full_name ?? ''} />
+          </label>
+          <button className="btn" disabled={create.isPending}>{create.isPending ? 'Creating…' : 'Create group'}</button>
+          {create.error && <ErrorBox error={create.error} />}
+        </form>
+      )}
     </>
   )
 }

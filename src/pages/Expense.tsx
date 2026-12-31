@@ -42,11 +42,12 @@ function ExpenseForm({ groupId, members, meId, expense }: Props) {
     expense?.splits.map((s) => [s.member_id,
       expense.split_type === 'percent' ? String(s.input_value ?? '') : money.paiseToInput(s.share_paise)]) ?? []))
   const [confirming, setConfirming] = useState(false)
-  const [formProblem, setFormProblem] = useState('')
   // The version this form was filled from, not whatever a background refetch brings
   const [loadedAt] = useState(expense?.updated_at ?? null)
   // Fixed when the form opens, so a retry after midnight sends the same date
   const [spentOn, setSpentOn] = useState(() => expense?.spent_on ?? new Date().toLocaleDateString('en-CA')) // local YYYY-MM-DD
+  const defaultTitle = category[0].toUpperCase() + category.slice(1)
+  const resolvedTitle = title.trim() || defaultTitle
 
   // Recomputed on each render, so the preview and the saved splits always match
   let shares: money.Share[] = []
@@ -69,7 +70,7 @@ function ExpenseForm({ groupId, members, meId, expense }: Props) {
   const save = useMutation({
     mutationFn: async () => {
       const { error } = await supabase.rpc('save_expense', {
-        p_group_id: groupId, p_paid_by: payer, p_amount_paise: total, p_title: title,
+        p_group_id: groupId, p_paid_by: payer, p_amount_paise: total, p_title: resolvedTitle,
         p_category: category, p_split_type: type,
         p_spent_on: spentOn,
         p_request_key: requestKey, p_expense_id: expense?.id ?? null, p_expected_updated_at: loadedAt,
@@ -92,11 +93,6 @@ function ExpenseForm({ groupId, members, meId, expense }: Props) {
   const busy = save.isPending || remove.isPending
   function submit(e: FormEvent) {
     e.preventDefault()
-    if (!title.trim()) {
-      setFormProblem('Enter a title for this expense')
-      return
-    }
-    setFormProblem('')
     if (!problem && !busy) save.mutate()
   }
 
@@ -104,8 +100,8 @@ function ExpenseForm({ groupId, members, meId, expense }: Props) {
     <form onSubmit={submit} className="space-y-3">
       <Link to={`/groups/${groupId}`} className="underline">Back to group</Link>
       <h1 className="text-2xl font-bold">{expense ? 'Edit expense' : 'Add expense'}</h1>
-      <label className="block">Amount (₹)<input className="input text-2xl" inputMode="decimal" required value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
-      <label className="block">Title<input className="input" required value={title} onChange={(e) => { setTitle(e.target.value); if (formProblem) setFormProblem('') }} /></label>
+      <label className="block">Amount (₹)<input className="input text-2xl" inputMode="decimal" required autoFocus={!expense} value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
+      <label className="block">Title (optional)<input className="input" placeholder={`Defaults to ${defaultTitle}`} value={title} onChange={(e) => setTitle(e.target.value)} /></label>
       <label className="block">Paid by
         <select className="input" value={payer} onChange={(e) => setPayer(e.target.value)}>
           {members.map((m) => <option key={m.id} value={m.id}>{m.display_name}</option>)}
@@ -144,7 +140,6 @@ function ExpenseForm({ groupId, members, meId, expense }: Props) {
           </div>
         )
       })}
-      {formProblem && <p role="alert" className="text-red-700">{formProblem}</p>}
       {amount && problem && <p role="alert" className="text-red-700">{problem}</p>}
       <button className="btn" disabled={busy || !!problem}>{save.isPending ? 'Saving…' : 'Save expense'}</button>
       {expense && !confirming && <button type="button" className="btn-alt" onClick={() => setConfirming(true)}>Delete expense</button>}
