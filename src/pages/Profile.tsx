@@ -6,6 +6,7 @@ import { parseOptionalUpiId } from '../lib/upi'
 import type { useTheme } from '../lib/theme'
 import type { Profile as ProfileRow } from '../types/db'
 import { useAuth } from '../components/AuthProvider'
+import { Avatar, Icon } from '../components/Icons'
 import { ErrorBox, Loading } from '../components/Status'
 import { toast } from '../components/ui'
 
@@ -58,6 +59,7 @@ export default function Profile() {
       <form key={JSON.stringify([profile.data.name, profile.data.upi_id])} onSubmit={submit} className="space-y-3">
         <fieldset className="card">
           <legend className="font-bold">Personal details</legend>
+          <div className="my-2 flex items-center gap-3"><Avatar name={profile.data.name} /><span className="min-w-0 font-semibold">{profile.data.name}</span></div>
           <label className="block">Name
             <input className="input mt-1" name="name" required defaultValue={profile.data.name} />
           </label>
@@ -74,7 +76,8 @@ export default function Profile() {
       {(formError || save.error) && <ErrorBox error={(formError || save.error)!} />}
       <section className="card space-y-2">
         <h2 className="font-bold">Theme</h2>
-        <button type="button" className="btn-alt" onClick={toggle}>
+        <button type="button" className="btn-alt flex items-center justify-center gap-2" onClick={toggle}>
+          <Icon name={theme === 'dark' ? 'sun' : 'moon'} />
           Switch to {theme === 'dark' ? 'light' : 'dark'} mode
         </button>
       </section>

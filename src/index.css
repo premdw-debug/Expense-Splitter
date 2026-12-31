@@ -45,6 +45,7 @@
   .btn:hover:not(:disabled), .btn-alt:hover:not(:disabled) { filter: brightness(0.94); }
   .btn:active:not(:disabled), .btn-alt:active:not(:disabled) { transform: scale(0.99); }
   .btn:disabled, .btn-alt:disabled { opacity: 0.5; cursor: not-allowed; }
-  .nav { display: flex; min-height: 44px; align-items: center; justify-content: center; border-radius: 8px; padding: 0 0.75rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
+  .nav { display: flex; min-height: 44px; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 8px; padding: 0 0.75rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
   .nav[aria-current="page"] { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  @media (prefers-reduced-motion: reduce) { .btn, .btn-alt { transition: none; } .btn:active, .btn-alt:active { transform: none !important; } }
 }

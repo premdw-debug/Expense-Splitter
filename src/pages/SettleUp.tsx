@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react'
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { QRCodeSVG } from 'qrcode.react'
 import { supabase } from '../lib/supabase'
@@ -9,8 +9,18 @@ import { buildUpiLink } from '../lib/upi'
 import { useGroupData } from '../lib/useGroupData'
 import { uuid } from '../lib/uuid'
 import { useAuth } from '../components/AuthProvider'
-import { BackLink, ErrorBox, GroupNav, Loading, StaleBanner } from '../components/Status'
+import { Avatar, Icon } from '../components/Icons'
+import { ErrorBox, Loading } from '../components/Status'
+import { GroupHeader } from '../components/InviteDialog'
 import { toast } from '../components/ui'
+
+const Flow = ({ from, to, verb }: { from: string; to: string; verb: string }) => (
+  <span className="flex min-w-0 flex-wrap items-center gap-2">
+    <span className="flex min-w-0 items-center gap-1.5"><Avatar name={from} size="sm" />{from}</span>
+    <Icon name="arrow" className="size-4 text-(--muted)" /><span className="sr-only">{verb}</span>
+    <span className="flex min-w-0 items-center gap-1.5"><Avatar name={to} size="sm" />{to}</span>
+  </span>
+)
 
 export default function SettleUp() {
   const groupId = useParams().groupId!
@@ -58,7 +68,6 @@ export default function SettleUp() {
   const name = (id: string) => members.find((m) => m.id === id)?.display_name ?? 'Unknown'
   const me = members.find((m) => m.user_id === user.id)
   const isCreator = group.created_by === user.id
-  const pendingClaimsCount = isCreator ? members.filter((m) => m.pending_user_id).length : 0
   const pending = settlements.filter((s) => s.status === 'pending')
   const past = settlements.filter((s) => s.status !== 'pending').sort((a, b) => b.created_at.localeCompare(a.created_at))
   // Pending payments count here, so nobody is told to pay the same debt twice
@@ -109,12 +118,9 @@ export default function SettleUp() {
 
   return (
     <>
-      <BackLink to="/">All groups</BackLink>
-      {(query.isRefetchError || upi.isRefetchError) && (
-        <StaleBanner onRetry={() => { query.refetch(); if (userIds.length) upi.refetch() }} />
-      )}
-      <h1 className="text-2xl font-bold">{group.name}</h1>
-      <GroupNav id={groupId} pending={pendingClaimsCount} />
+      <GroupHeader groupId={groupId} group={group} members={members} userId={user.id}
+        onRetry={query.isRefetchError || upi.isRefetchError
+          ? () => { query.refetch(); if (userIds.length) upi.refetch() } : undefined} />
       <h2 className="text-xl font-bold">Settle up</h2>
       <div className="flex gap-2">
         {(['exact', 'greedy'] as const).map((m) => (
@@ -131,7 +137,20 @@ export default function SettleUp() {
           A pending payment exceeds what that person currently owes, so suggestions temporarily reverse the extra amount until it is reviewed.
         </p>
       )}
-      {shown.length === 0 && <p className="card">Nothing left to suggest.</p>}
+      {shown.length === 0 && (
+        pending.length > 0 ? (
+          <div className="card space-y-1 text-center">
+            <h3 className="text-lg font-bold">No more payments to suggest</h3>
+            <p className="text-(--muted)">Pending payments below still need confirmation.</p>
+          </div>
+        ) : (
+          <div className="card space-y-2 text-center">
+            <h3 className="text-lg font-bold">All settled up!</h3>
+            <p className="text-(--muted)">Add an expense or invite friends to get started.</p>
+            <Link to={`/groups/${groupId}/expenses/new`} className="btn flex items-center justify-center gap-2"><Icon name="plus" />Add expense</Link>
+          </div>
+        )
+      )}
 
       {shown.map((t) => {
         const id = `${t.from}:${t.to}:${t.amount_paise}`
@@ -145,15 +164,15 @@ export default function SettleUp() {
         const remindUrl = `https://wa.me/?text=${encodeURIComponent(remindText)}`
         return (
           <div key={id} className="card space-y-2">
-            <p className="text-sm text-(--muted)">{name(t.from)} pays {name(t.to)}</p>
+            <p className="text-sm"><Flow from={name(t.from)} to={name(t.to)} verb="pays" /></p>
             <p className="text-3xl font-bold">{formatPaise(t.amount_paise)}</p>
             {link && vpa ? (
               <>
                 <p className="break-all text-sm text-(--muted)">{vpa}</p>
-                <a className="btn block py-3.5! text-center text-lg" href={link}>Pay via UPI</a>
+                <a className="btn flex items-center justify-center gap-2 py-3.5! text-lg" href={link}><Icon name="pay" />Pay via UPI</a>
                 <div className="flex gap-2">
-                  <button type="button" className="btn-alt" onClick={() => setQr(qr === id ? '' : id)}>{qr === id ? 'Hide QR' : 'Show QR'}</button>
-                  <button type="button" className="btn-alt" onClick={() => copy(vpa)}>Copy UPI ID</button>
+                  <button type="button" className="btn-alt flex items-center justify-center gap-2" onClick={() => setQr(qr === id ? '' : id)}><Icon name="qr" />{qr === id ? 'Hide QR' : 'Show QR'}</button>
+                  <button type="button" className="btn-alt flex items-center justify-center gap-2" onClick={() => copy(vpa)}><Icon name="copy" />Copy UPI ID</button>
                 </div>
                 {qr === id && (
                   <div className="mx-auto w-fit max-w-full rounded-xl border border-(--line) bg-white p-3 text-center text-slate-900">
@@ -162,6 +181,10 @@ export default function SettleUp() {
                   </div>
                 )}
               </>
+            ) : payee.user_id === user.id ? (
+              <Link to="/profile" className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-(--accent) underline">
+                <Icon name="user" className="size-4" />{vpa ? 'Fix' : 'Add'} your UPI ID in Profile
+              </Link>
             ) : (
               <p className="text-sm text-(--muted)">
                 {!payee.user_id
@@ -173,7 +196,7 @@ export default function SettleUp() {
             )}
             {me?.id === t.from
               ? <button type="button" className="btn" disabled={rpc.isPending} onClick={() => record(t).catch(() => {})}>I paid</button>
-              : <a className="btn-alt block text-center" href={remindUrl} target="_blank" rel="noopener noreferrer">Remind on WhatsApp</a>}
+              : <a className="btn-alt flex items-center justify-center gap-2" href={remindUrl} target="_blank" rel="noopener noreferrer"><Icon name="chat" />Remind on WhatsApp</a>}
           </div>
         )
       })}
@@ -189,7 +212,7 @@ export default function SettleUp() {
             <span className="inline-block rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-950 dark:bg-amber-950/80 dark:text-amber-200">
               Awaiting confirmation
             </span>
-            <p>{name(s.from_member)} paid {name(s.to_member)} <strong>{formatPaise(s.amount_paise)}</strong></p>
+            <p className="flex flex-wrap items-center justify-between gap-2"><Flow from={name(s.from_member)} to={name(s.to_member)} verb="paid" /><strong>{formatPaise(s.amount_paise)}</strong></p>
             {canReview ? (
               <div className="flex gap-2">
                 {[true, false].map((ok) => (
@@ -223,7 +246,7 @@ export default function SettleUp() {
       {past.map((s) => (
         <div key={s.id} className="card flex flex-wrap items-center justify-between gap-2">
           <span>
-            {name(s.from_member)} to {name(s.to_member)}
+            <Flow from={name(s.from_member)} to={name(s.to_member)} verb="paid" />
             <small className="block text-(--muted)">{new Date(s.created_at).toLocaleDateString('en-IN')}</small>
           </span>
           <span className="text-right">

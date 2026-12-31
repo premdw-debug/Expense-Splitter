@@ -3,6 +3,7 @@ import { computeBreakdown } from '../lib/breakdown'
 import { computeBalances, formatPaise } from '../lib/money'
 import { useGroupData } from '../lib/useGroupData'
 import { useAuth } from '../components/AuthProvider'
+import { Avatar, CategoryIcon, Icon } from '../components/Icons'
 import { BackLink, ErrorBox, Loading, StaleBanner } from '../components/Status'
 
 const signed = (p: number) => `${p > 0 ? '+' : ''}${formatPaise(p)}`
@@ -28,7 +29,7 @@ export default function Breakdown() {
       {query.isRefetchError && <StaleBanner onRetry={() => query.refetch()} />}
       <h1 className="text-2xl font-bold">Why this balance?</h1>
       <div className="card">
-        <p className="text-sm text-(--muted)"><strong>{member.display_name}</strong> {balance === 0 ? 'is settled up' : balance > 0 ? 'is owed' : 'owes'}</p>
+        <p className="flex items-center gap-2 text-sm text-(--muted)"><Avatar name={member.display_name} /><span><strong>{member.display_name}</strong> {balance === 0 ? 'is settled up' : balance > 0 ? 'is owed' : 'owes'}</span></p>
         <p className={`text-3xl font-bold ${balance < 0 ? 'text-red-700 dark:text-red-400' : balance > 0 ? 'text-teal-800 dark:text-teal-400' : ''}`}>
           {formatPaise(Math.abs(balance))}
         </p>
@@ -43,7 +44,11 @@ export default function Breakdown() {
       </div>
       {items.length === 0 && <p className="card">No expenses or confirmed payments involve this member yet.</p>}
       {items.map((i) => (
-        <div key={i.id} className="card">
+        <div key={i.id} className="card flex items-start gap-3">
+          {i.kind === 'expense'
+            ? <CategoryIcon category={expenses.find((e) => e.id === i.id)?.category ?? 'other'} />
+            : <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-(--line) text-(--accent)"><Icon name="pay" /></span>}
+          <div className="min-w-0 flex-1">
           <div className="flex justify-between gap-2 font-semibold">
             <span className="min-w-0">{i.kind === 'expense' ? i.title : `${i.title} ${i.delta_paise > 0 ? 'to' : 'from'} ${nameOf(i.other_member)}`}</span>
             <span className={`shrink-0 ${i.delta_paise < 0 ? 'text-red-700 dark:text-red-400' : 'text-teal-800 dark:text-teal-400'}`}>{signed(i.delta_paise)}</span>
@@ -51,6 +56,7 @@ export default function Breakdown() {
           <small className="text-(--muted)">
             {i.date}{i.kind === 'expense' && `. Paid ${formatPaise(i.paid_paise!)}, share ${formatPaise(i.share_paise!)}`}
           </small>
+          </div>
         </div>
       ))}
       <p className="card flex justify-between gap-2 font-bold">

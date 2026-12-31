@@ -7,6 +7,7 @@ import { fetchAll } from '../lib/fetchAll'
 import { computeBalances, formatPaise } from '../lib/money'
 import type { Expense, Group, Member, Settlement, Split } from '../types/db'
 import { useAuth } from '../components/AuthProvider'
+import { Avatar, Icon } from '../components/Icons'
 import { ErrorBox, Loading, StaleBanner } from '../components/Status'
 
 export default function Home() {
@@ -91,6 +92,12 @@ export default function Home() {
         <StaleBanner onRetry={() => totals.refetch()} />
       ) : totals.error && <ErrorBox error={totals.error} onRetry={() => totals.refetch()} />}
       {totals.data && (
+        <p className="w-fit rounded-full border border-(--line) bg-(--surface) px-3 py-1 text-sm font-medium text-(--muted)">
+          {totals.data.owed === 0 && totals.data.owe === 0 ? 'All settled up'
+            : `Net ${totals.data.owed > totals.data.owe ? '+' : totals.data.owed < totals.data.owe ? '−' : ''}${formatPaise(Math.abs(totals.data.owed - totals.data.owe))}`}
+        </p>
+      )}
+      {totals.data && (
         <dl className="grid gap-3 sm:grid-cols-2">
           <div className="card">
             <dt className="text-sm text-(--muted)">You are owed</dt>
@@ -112,25 +119,29 @@ export default function Home() {
             : bal > 0 ? `You are owed ${formatPaise(bal)}`
               : `You owe ${formatPaise(-bal)}`
         const balClass = bal === undefined ? ''
-          : bal > 0 ? 'text-teal-800 dark:text-teal-400'
-            : bal < 0 ? 'text-red-700 dark:text-red-400'
-              : 'text-(--muted)'
+          : bal > 0 ? 'bg-teal-50 text-teal-800 dark:bg-teal-950 dark:text-teal-300'
+            : bal < 0 ? 'bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300'
+              : 'bg-(--bg) text-(--muted)'
         return (
-          <Link key={g.id} to={`/groups/${g.id}`} className="card flex items-center justify-between gap-2">
-            <span className="min-w-0 font-semibold">{g.name}</span>
-            {balLabel && <span className={`shrink-0 text-sm font-medium ${balClass}`}>{balLabel}</span>}
+          <Link key={g.id} to={`/groups/${g.id}`} className="card flex items-center gap-3 p-3!">
+            <Avatar name={g.name} />
+            <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-1">
+              <span className="min-w-0 font-semibold">{g.name}</span>
+              {balLabel && <span className={`rounded-full px-2.5 py-1 text-sm font-medium ${balClass}`}>{balLabel}</span>}
+            </span>
+            <Icon name="right" className="size-4 text-(--muted)" />
           </Link>
         )
       })}
 
       <div className="flex gap-2">
-        <button type="button" className={showCreate ? 'btn' : 'btn-alt'} aria-expanded={showCreate}
+        <button type="button" className={`${showCreate ? 'btn' : 'btn-alt'} flex items-center justify-center gap-2`} aria-expanded={showCreate}
           onClick={() => setPanel(showCreate ? 'none' : 'create')}>
-          {showCreate ? 'Close' : 'Create group'}
+          <Icon name="plus" />{showCreate ? 'Close' : 'Create group'}
         </button>
-        <button type="button" className={showJoin ? 'btn' : 'btn-alt'} aria-expanded={showJoin}
+        <button type="button" className={`${showJoin ? 'btn' : 'btn-alt'} flex items-center justify-center gap-2`} aria-expanded={showJoin}
           onClick={() => setPanel(showJoin ? 'none' : 'join')}>
-          {showJoin ? 'Close' : 'Join with code'}
+          <Icon name="qr" />{showJoin ? 'Close' : 'Join with code'}
         </button>
       </div>
 

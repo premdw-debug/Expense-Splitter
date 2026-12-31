@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import type { InvitePreview } from '../types/db'
 import { useAuth } from '../components/AuthProvider'
+import { Avatar, BrandMark } from '../components/Icons'
 import { ErrorBox, Loading } from '../components/Status'
 
 export default function Join() {
@@ -42,6 +43,7 @@ export default function Join() {
   const { name, unclaimed_members: names } = invite.data
   return (
     <div className="mx-auto max-w-sm space-y-4">
+      <BrandMark className="mx-auto size-12" />
       <h1 className="text-center text-2xl font-bold">Join {name}</h1>
       {join.data?.status === 'pending_approval' ? (
         <p role="status" className="card">Claim sent. The group creator needs to approve it.</p>
@@ -49,9 +51,9 @@ export default function Join() {
         <>
           {names.length > 0 && <h2 className="font-bold">Are you one of these?</h2>}
           {names.map((m) => (
-            <button key={m.id} type="button" className="btn-alt" disabled={!user || m.has_pending_claim || join.isPending}
+            <button key={m.id} type="button" className="btn-alt flex items-center justify-center gap-2" disabled={!user || m.has_pending_claim || join.isPending}
               onClick={() => join.mutate({ p_claim_member_id: m.id })}>
-              {m.display_name}{m.has_pending_claim && ' (awaiting approval)'}
+              <Avatar name={m.display_name} size="sm" />{m.display_name}{m.has_pending_claim && ' (awaiting approval)'}
             </button>
           ))}
           {user ? (

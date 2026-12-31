@@ -7,6 +7,7 @@ import * as money from '../lib/money'
 import { uuid } from '../lib/uuid'
 import { useGroupData } from '../lib/useGroupData'
 import { useAuth } from '../components/AuthProvider'
+import { Avatar, Icon } from '../components/Icons'
 import { BackLink, ErrorBox, Loading } from '../components/Status'
 import { History } from '../components/History'
 import { ConfirmDialog, toast } from '../components/ui'
@@ -141,9 +142,9 @@ function ExpenseForm({ groupId, members, meId, expense }: Props) {
             <button key={c} type="button" aria-pressed={category === c}
               onClick={() => setCategory(c)}
               className={category === c
-                ? 'min-h-[40px] rounded-full bg-(--accent) px-3.5 text-sm font-semibold text-(--on-accent)'
-                : 'min-h-[40px] rounded-full border border-(--line) bg-(--surface) px-3.5 text-sm font-medium text-(--text)'}>
-              {c[0].toUpperCase() + c.slice(1)}
+                ? 'flex min-h-[44px] items-center gap-1.5 rounded-full bg-(--accent) px-3.5 text-sm font-semibold text-(--on-accent)'
+                : 'flex min-h-[44px] items-center gap-1.5 rounded-full border border-(--line) bg-(--surface) px-3.5 text-sm font-medium text-(--text)'}>
+              <Icon name={c} className="size-4" />{c[0].toUpperCase() + c.slice(1)}
             </button>
           ))}
         </div>
@@ -169,6 +170,7 @@ function ExpenseForm({ groupId, members, meId, expense }: Props) {
               <label className="flex min-h-[44px] items-center gap-2">
                 <input type="checkbox" className="size-5" checked={on}
                   onChange={() => setPicked(on ? picked.filter((id) => id !== m.id) : [...picked, m.id])} />
+                <Avatar name={m.display_name} size="sm" />
                 <span className="min-w-0 flex-1">{m.display_name}</span>
                 <strong>{!on ? 'Not included' : share ? money.formatPaise(share.share_paise) : '—'}</strong>
               </label>
@@ -192,7 +194,7 @@ function ExpenseForm({ groupId, members, meId, expense }: Props) {
       <button className="btn" disabled={busy || !!problem}>{save.isPending ? 'Saving…' : 'Save expense'}</button>
       {expense && (
         <button type="button" className="btn-alt border-red-700! text-red-700! dark:border-red-400! dark:text-red-400!"
-          onClick={() => setConfirming(true)}>Delete expense</button>
+          onClick={() => setConfirming(true)}><span className="flex items-center justify-center gap-2"><Icon name="trash" />Delete expense</span></button>
       )}
       <ConfirmDialog open={confirming} title="Delete expense?" action={remove.isPending ? 'Deleting…' : 'Delete'} disabled={busy}
         onClose={() => setConfirming(false)}

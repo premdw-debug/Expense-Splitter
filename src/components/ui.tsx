@@ -53,3 +53,23 @@ export function ConfirmDialog({ open, title, action, disabled, onConfirm, onClos
     </dialog>
   )
 }
+
+// "Today", "Yesterday" or a full date, from a local YYYY-MM-DD
+export function dayLabel(ymd: string) {
+  const d = new Date()
+  if (ymd === d.toLocaleDateString('en-CA')) return 'Today'
+  d.setDate(d.getDate() - 1)
+  if (ymd === d.toLocaleDateString('en-CA')) return 'Yesterday'
+  return new Date(`${ymd}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+export const Diff = ({ before, after }: { before: string; after: string }) => (
+  <dl className="grid gap-2 pt-1 text-sm sm:grid-cols-2">
+    {([['Before', before, 'border-red-500'], ['After', after, 'border-teal-600']] as const).map(([label, text, edge]) => (
+      <div key={label} className={`min-w-0 rounded-lg border-l-4 bg-(--bg) p-2 ${edge}`}>
+        <dt className="font-semibold">{label}</dt>
+        <dd>{text}</dd>
+      </div>
+    ))}
+  </dl>
+)

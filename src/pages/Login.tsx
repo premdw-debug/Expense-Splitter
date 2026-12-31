@@ -3,6 +3,7 @@ import { Navigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { safeNext } from '../lib/redirect'
 import { useAuth } from '../components/AuthProvider'
+import { BrandMark } from '../components/Icons'
 import { ErrorBox, Loading } from '../components/Status'
 
 export default function Login() {
@@ -34,6 +35,7 @@ export default function Login() {
 
   return (
     <div className="card mx-auto max-w-sm space-y-4 p-6!">
+      <BrandMark className="size-12" />
       <h1 className="text-2xl font-bold">Sign in</h1>
       <p className="text-(--muted)">Split hostel expenses and see who owes what.</p>
       <button type="button" className="btn" onClick={google}>Continue with Google</button>

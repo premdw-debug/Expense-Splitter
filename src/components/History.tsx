@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 import { formatPaise } from '../lib/money'
 import type { Activity, Member } from '../types/db'
 import { ErrorBox, Loading } from './Status'
+import { Diff } from './ui'
 
 type Snapshot = { title: string; amount_paise: number; paid_by: string; split_type: string; spent_on?: string; category?: string; shares: Record<string, number> }
 
@@ -31,8 +32,7 @@ export function History({ groupId, expenseId, members }: { groupId: string; expe
           <p>{a.action === 'expense_added' ? 'Added' : 'Edited'} by {members.find((m) => m.user_id === a.actor)?.display_name ?? 'A member'}</p>
           <small className="block text-(--muted)">{new Date(a.created_at).toLocaleString('en-IN')}</small>
           {a.details.before != null && <>
-            <small className="block">Before: {show(a.details.before as Snapshot)}</small>
-            <small className="block">After: {show(a.details.after as Snapshot)}</small>
+            <Diff before={show(a.details.before as Snapshot)} after={show(a.details.after as Snapshot)} />
           </>}
         </div>
       ))}

@@ -1,11 +1,14 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { formatPaise } from '../lib/money'
 import { useGroupData } from '../lib/useGroupData'
 import { useAuth } from '../components/AuthProvider'
-import { BackLink, ErrorBox, GroupNav, Loading, StaleBanner } from '../components/Status'
+import { dayLabel, Diff } from '../components/ui'
+import { Avatar, CategoryIcon, Icon } from '../components/Icons'
+import { ErrorBox, Loading } from '../components/Status'
+import { GroupHeader } from '../components/InviteDialog'
 import type { Activity as Row, Expense, Member, Settlement, Split } from '../types/db'
 
 type Filter = 'all' | 'expenses' | 'payments' | 'members' | 'deleted'
@@ -103,15 +106,10 @@ export default function Activity() {
     },
   })
 
-  const pendingClaimsCount = group.data?.group?.created_by === userId
-    ? group.data.members.filter((m) => m.pending_user_id).length
-    : 0
   const header = (
-    <>
-      <BackLink to="/">All groups</BackLink>
-      {group.data?.group && <h1 className="text-2xl font-bold">{group.data.group.name}</h1>}
-      <GroupNav id={groupId} pending={pendingClaimsCount} />
-    </>
+    <GroupHeader groupId={groupId} group={group.data?.group} members={group.data?.members ?? []} userId={userId}
+      onRetry={group.isRefetchError || (filter !== 'deleted' && log.isRefetchError)
+        ? () => { group.refetch(); if (filter !== 'deleted') log.refetch() } : undefined} />
   )
   const error = group.error ?? (filter === 'deleted' ? deleted.error : log.error)
   if (!group.data || (filter !== 'deleted' && !log.data))
@@ -141,24 +139,24 @@ export default function Activity() {
   return (
     <>
       {header}
-      {(group.isRefetchError || (filter !== 'deleted' && log.isRefetchError)) && (
-        <StaleBanner onRetry={() => { group.refetch(); if (filter !== 'deleted') log.refetch() }} />
-      )}
       <h2 className="text-xl font-bold">History</h2>
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Filter history">
+      <div className="-m-1 flex gap-1.5 overflow-x-auto p-1" role="group" aria-label="Filter history">
         {FILTER_LABELS.map((f) => (
           <button key={f.id} type="button" aria-pressed={filter === f.id}
             onClick={() => setFilter(f.id)}
             className={filter === f.id
-              ? 'min-h-[44px] rounded-full bg-(--accent) px-4 text-sm font-semibold text-(--on-accent)'
-              : 'min-h-[44px] rounded-full border border-(--line) bg-(--surface) px-4 text-sm font-medium text-(--text)'}>
+              ? 'min-h-[44px] min-w-[44px] shrink-0 rounded-full bg-(--accent) px-3 text-sm font-semibold text-(--on-accent)'
+              : 'min-h-[44px] min-w-[44px] shrink-0 rounded-full border border-(--line) bg-(--surface) px-3 text-sm font-medium text-(--text)'}>
             {f.label}
           </button>
         ))}
       </div>
-      <input className="input" type="search" aria-label="Search history"
+      <div className="relative">
+      <span className="pointer-events-none absolute top-3 left-3 text-(--muted)"><Icon name="search" /></span>
+      <input className="input pl-10" type="search" aria-label="Search history"
         placeholder={filter === 'deleted' ? 'Search deleted bills…' : 'Search history…'}
         value={search} onChange={(e) => setSearch(e.target.value)} />
+      </div>
 
       {filter === 'deleted' ? (
         deleted.error ? <ErrorBox error={deleted.error} onRetry={() => deleted.refetch()} />
@@ -166,8 +164,9 @@ export default function Activity() {
             : deletedItems.length === 0 ? <p className="card">No deleted expenses{needle ? ' match your search' : ''}.</p>
               : deletedItems.map((e) => (
                 <div key={e.id} className="card space-y-1">
-                  <div className="flex justify-between gap-2 font-semibold">
-                    <span className="min-w-0 line-through decoration-red-500/70">{e.title}</span>
+                  <div className="flex items-center justify-between gap-2 font-semibold">
+                    <CategoryIcon category={e.category} />
+                    <span className="min-w-0 flex-1 line-through decoration-red-500/70">{e.title}</span>
                     <span className="shrink-0">{formatPaise(e.amount_paise)}</span>
                   </div>
                   <small className="block text-(--muted)">
@@ -188,36 +187,35 @@ export default function Activity() {
               {allItems.length === 0 ? 'Nothing has happened yet.' : 'No matching history found.'}
             </p>
           )}
-          {filteredItems.map((a) => {
+          {filteredItems.map((a, index) => {
+            const day = new Date(a.created_at).toLocaleDateString('en-CA')
+            const newDay = index === 0 || day !== new Date(filteredItems[index - 1].created_at).toLocaleDateString('en-CA')
             const expenseId = typeof a.details.expense_id === 'string' ? a.details.expense_id : null
             const canOpenExpense = expenseId != null
               && (a.action === 'expense_added' || a.action === 'expense_edited')
               && liveExpenseIds.has(expenseId)
             return (
-              <div key={a.id} className="card space-y-1">
-                <div className="flex items-start justify-between gap-2">
-                  <p className="min-w-0"><strong>{actorName(a.actor)}</strong> {describe(a, members, settlements)}</p>
+              <Fragment key={a.id}>
+              {newDay && <h3 className="pt-1 text-sm font-semibold">{dayLabel(day)}</h3>}
+              <div className="card space-y-1">
+                <div className="flex items-start gap-2">
+                  <Avatar name={actorName(a.actor)} size="sm" />
+                  <p className="min-w-0 flex-1"><strong>{actorName(a.actor)}</strong> {describe(a, members, settlements)}</p>
                   {canOpenExpense && (
                     <Link to={`/groups/${groupId}/expenses/${expenseId}`}
-                      className="shrink-0 text-sm font-medium text-(--accent) underline">
+                      className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center text-sm font-medium text-(--accent) underline">
                       View
                     </Link>
                   )}
                 </div>
                 <small className="block text-(--muted)">
-                  {new Date(a.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
+                  {new Date(a.created_at).toLocaleTimeString('en-IN', { timeStyle: 'short' })}
                 </small>
                 {a.details.before != null && a.details.after != null && (
-                  <dl className="grid gap-2 pt-1 text-sm sm:grid-cols-2">
-                    {(['before', 'after'] as const).map((k) => (
-                      <div key={k} className={`rounded-lg border-l-4 bg-(--bg) p-2 ${k === 'before' ? 'border-red-500' : 'border-teal-600'}`}>
-                        <dt className="font-semibold">{k === 'before' ? 'Before' : 'After'}</dt>
-                        <dd>{formatSnapshot(a.details[k] as Snapshot, memberName)}</dd>
-                      </div>
-                    ))}
-                  </dl>
+                  <Diff before={formatSnapshot(a.details.before as Snapshot, memberName)} after={formatSnapshot(a.details.after as Snapshot, memberName)} />
                 )}
               </div>
+              </Fragment>
             )
           })}
           {log.hasNextPage && (
