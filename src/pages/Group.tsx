@@ -101,7 +101,7 @@ export default function Group() {
 
       <Link to={`/groups/${groupId}/settle`} className="btn-alt block text-center">Settle up</Link>
       <div className="flex gap-2">
-        <Link to={`/groups/${groupId}/activity`} className="btn-alt block text-center">Activity</Link>
+        <Link to={`/groups/${groupId}/activity`} className="btn-alt block text-center">History</Link>
         <button type="button" className="btn-alt" disabled={expenses.length === 0 && settlements.length === 0}
           onClick={() => {
             const csv = buildGroupCsv(group.name, members, expenses, settlements)
