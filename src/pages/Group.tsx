@@ -173,13 +173,13 @@ export default function Group() {
               <Icon name="download" className="size-4" />{hasFilters ? 'Export full CSV' : 'Export CSV'}
             </Button>
           </div>
-          {(expenses.length > 0 || hasFilters) && <fieldset className={`${panel} space-y-3 p-4`} aria-labelledby="ledger-filter-heading">
+          {(expenses.length > 0 || hasFilters) && <fieldset className={`${panel} min-w-0 space-y-3 p-4`} aria-labelledby="ledger-filter-heading">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 id="ledger-filter-heading" className="text-sm font-semibold">Filter expenses</h3>
               {hasFilters && <Button tone="ghost" onClick={clearFilters}>Clear filters</Button>}
             </div>
             <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-              {(['from', 'to'] as const).map((key) => <label key={key} className="min-w-0 text-sm font-medium">
+              {(['from', 'to'] as const).map((key) => <label key={key} className="block min-w-0 text-sm font-medium">
                 {key === 'from' ? 'From date' : 'To date'}
                 <input type="date" className="input mt-1 min-w-0" value={key === 'from' ? from : to} aria-invalid={invalidRange || undefined}
                   aria-describedby={invalidRange ? 'ledger-range-error' : undefined} onChange={(event) => setFilter(key, event.target.value)} />
