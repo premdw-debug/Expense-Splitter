@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildGroupCsv, csvCell, csvFilename } from './csv'
+import { buildFilteredExpensesCsv, buildGroupCsv, csvCell, csvFilename } from './csv'
 
 describe('csv', () => {
   it('quotes special characters and neutralizes spreadsheet formulas', () => {
@@ -17,6 +17,16 @@ describe('csv', () => {
   it('builds a clean filename slug', () => {
     expect(csvFilename('Goa Trip 2026!', '2026-12-31')).toBe('goa-trip-2026-expenses-2026-12-31.csv')
     expect(csvFilename('   ', '2026-12-31')).toBe('group-expenses-2026-12-31.csv')
+  })
+
+  it('exports the filtered expense rows without a misleading balance or payments section', () => {
+    const csv = buildFilteredExpensesCsv('Room 204', [{ id: 'm1', display_name: 'Amit' }], [{
+      id: 'e1', title: '=1+1', amount_paise: 500, category: 'food', split_type: 'equal', spent_on: '2026-12-30',
+      paid_by: 'm1', deleted_at: null, splits: [{ expense_id: 'e1', member_id: 'm1', share_paise: 500 }],
+    }])
+    expect(csv).toContain('Filtered expenses only')
+    expect(csv).toContain("2026-12-30,'=1+1,food,Amit,equal,5.00,5.00")
+    expect(csv).not.toMatch(/Member Summary|Net balance|Settlements,|Status/)
   })
 
   it('exports expenses, duplicate member disambiguation, summary, and settlements', () => {

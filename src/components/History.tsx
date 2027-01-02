@@ -1,12 +1,10 @@
 // What happened to one expense, newest first.
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
-import { formatPaise } from '../lib/money'
 import type { Activity, Member } from '../types/db'
 import { ErrorBox, Loading } from './Status'
-import { Diff } from './ui'
-
-type Snapshot = { title: string; amount_paise: number; paid_by: string; split_type: string; spent_on?: string; category?: string; shares: Record<string, number> }
+import { Diff, type Snapshot } from './ui'
+import { panel, sectionTitle } from './Primitives'
 
 export function History({ groupId, expenseId, members }: { groupId: string; expenseId: string; members: Member[] }) {
   const log = useQuery({
@@ -19,21 +17,18 @@ export function History({ groupId, expenseId, members }: { groupId: string; expe
     },
   })
   const name = (id: string) => members.find((m) => m.id === id)?.display_name ?? 'A member'
-  const show = (s: Snapshot) => (s.spent_on ? `${s.spent_on}, ${s.category}, ` : '') + `${s.title}, ${formatPaise(s.amount_paise)}, paid by ${name(s.paid_by)}, ${s.split_type}: `
-    + Object.entries(s.shares).map(([id, p]) => `${name(id)} ${formatPaise(p)}`).join(', ')
 
   if (log.error) return <ErrorBox error={log.error} onRetry={() => log.refetch()} />
   if (!log.data) return <Loading />
   return (
-    <section className="space-y-2">
-      <h2 className="font-bold">Edit history</h2>
+    <section className={`${panel} divide-y divide-(--line)`}>
+      <h2 className={`${sectionTitle} p-4`}>Edit history</h2>
+      {log.data.length === 0 && <p className="p-4 text-sm text-(--muted)">No history available for this expense.</p>}
       {log.data.map((a) => (
-        <div key={a.id} className="card">
-          <p>{a.action === 'expense_added' ? 'Added' : 'Edited'} by {members.find((m) => m.user_id === a.actor)?.display_name ?? 'A member'}</p>
-          <small className="block text-(--muted)">{new Date(a.created_at).toLocaleString('en-IN')}</small>
-          {a.details.before != null && <>
-            <Diff before={show(a.details.before as Snapshot)} after={show(a.details.after as Snapshot)} />
-          </>}
+        <div key={a.id} className="p-4">
+          <p className="font-medium">{a.action === 'expense_added' ? 'Added' : 'Edited'} by {members.find((m) => m.user_id === a.actor)?.display_name ?? 'A member'}</p>
+          <p className="text-sm text-(--muted)">{new Date(a.created_at).toLocaleString('en-IN')}</p>
+          {a.details.before != null && a.details.after != null && <Diff before={a.details.before as Snapshot} after={a.details.after as Snapshot} memberName={name} />}
         </div>
       ))}
     </section>

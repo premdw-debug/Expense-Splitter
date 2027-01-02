@@ -12,6 +12,10 @@ const PATHS: Record<string, string> = {
   qr: 'M3 3h7v7H3ZM14 3h7v7h-7ZM3 14h7v7H3ZM14 14h3v3h-3ZM21 14v7h-7', copy: 'M9 9h11v11H9ZM5 15H4V4h11v1',
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM20 20l-4-4',
   pay: 'M3 6h18v12H3ZM3 10h18M7 15h3',
+  wallet: 'M4 7V6a2 2 0 0 1 2-2h12v3M5 7h14a2 2 0 0 1 2 2v10H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2ZM21 11h-6a2 2 0 0 0 0 4h6',
+  inbound: 'M18 6 6 18M6 10v8h8', outbound: 'M6 18 18 6M10 6h8v8',
+  enter: 'M14 4h5v16h-5M3 12h12m-4-4 4 4-4 4',
+  check: 'm5 12 4 4L19 6',
   general: 'M3 12V4h8l10 10-7 7ZM8 8h.01', food: 'M6 3v7a2 2 0 0 0 4 0V3M8 12v9M17 3c-4 3-3 9 0 10v8',
   groceries: 'M5 8h14l-1 13H6ZM9 10V6a3 3 0 0 1 6 0v4', travel: 'M12 21s7-6 7-12a7 7 0 0 0-14 0c0 6 7 12 7 12ZM12 7v4M10 9h4',
   rent: 'M3 11l9-8 9 8M5 10v11h14V10M10 21v-6h4v6', utilities: 'M13 2 4 14h7l-1 8 9-12h-7Z',
@@ -41,21 +45,21 @@ export function Avatar({ name, size = 'md' }: { name: string; size?: 'sm' | 'md'
   const initials = ends.map((w) => Array.from(w)[0]).join('').toUpperCase() || '?'
   const hash = Array.from(name).reduce((h, c) => (h * 31 + c.codePointAt(0)!) >>> 0, 0)
   return (
-    <span aria-hidden="true" className={`inline-flex shrink-0 items-center justify-center rounded-full font-bold text-white ${TONES[hash % TONES.length]} ${size === 'sm' ? 'size-7 text-[11px]' : 'size-10 text-sm'}`}>
+    <span aria-hidden="true" className={`inline-flex shrink-0 items-center justify-center rounded-full font-bold text-white ${TONES[hash % TONES.length]} ${size === 'sm' ? 'size-7 text-xs' : 'size-10 text-sm'}`}>
       {initials}
     </span>
   )
 }
 
 export const CATEGORY_STYLE: Record<string, { tile: string; bar: string }> = {
-  general: { tile: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200', bar: 'bg-slate-500' },
-  food: { tile: 'bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300', bar: 'bg-orange-500' },
-  groceries: { tile: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300', bar: 'bg-emerald-600' },
-  travel: { tile: 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300', bar: 'bg-blue-500' },
-  rent: { tile: 'bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-300', bar: 'bg-violet-500' },
-  utilities: { tile: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300', bar: 'bg-amber-500' },
-  fun: { tile: 'bg-pink-100 text-pink-800 dark:bg-pink-950 dark:text-pink-300', bar: 'bg-pink-500' },
-  other: { tile: 'bg-cyan-100 text-cyan-800 dark:bg-cyan-950 dark:text-cyan-300', bar: 'bg-cyan-600' },
+  general: { tile: 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200', bar: 'bg-slate-500 dark:bg-slate-300' },
+  food: { tile: 'bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300', bar: 'bg-orange-500 dark:bg-orange-300' },
+  groceries: { tile: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300', bar: 'bg-emerald-600 dark:bg-emerald-300' },
+  travel: { tile: 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300', bar: 'bg-blue-500 dark:bg-blue-300' },
+  rent: { tile: 'bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-300', bar: 'bg-violet-500 dark:bg-violet-300' },
+  utilities: { tile: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300', bar: 'bg-amber-500 dark:bg-amber-300' },
+  fun: { tile: 'bg-pink-100 text-pink-800 dark:bg-pink-950 dark:text-pink-300', bar: 'bg-pink-500 dark:bg-pink-300' },
+  other: { tile: 'bg-cyan-100 text-cyan-800 dark:bg-cyan-950 dark:text-cyan-300', bar: 'bg-cyan-600 dark:bg-cyan-300' },
 }
 
 export const CategoryIcon = ({ category }: { category: string }) => (

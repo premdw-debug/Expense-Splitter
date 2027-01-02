@@ -1,24 +1,25 @@
-import { useRef, useState, type FormEvent } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useState, type FormEvent } from 'react'
+import { useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { QRCodeSVG } from 'qrcode.react'
 import { supabase } from '../lib/supabase'
 import { computeBalances, formatPaise, parseRupees } from '../lib/money'
 import { exactSettleUp, greedySettleUp, type Transfer } from '../lib/settleUp'
 import { buildUpiLink } from '../lib/upi'
 import { useGroupData } from '../lib/useGroupData'
 import { uuid } from '../lib/uuid'
+import { createPaymentRecorder } from '../lib/paymentRequest'
 import { useAuth } from '../components/AuthProvider'
 import { Avatar, Icon } from '../components/Icons'
-import { ErrorBox, Loading } from '../components/Status'
+import { ErrorBox, Loading, Recovery } from '../components/Status'
 import { GroupHeader } from '../components/InviteDialog'
 import { ConfirmDialog, toast } from '../components/ui'
+import { ActionLink, Button, EmptyState, Money, QrPanel, StatusBadge, panel, sectionTitle } from '../components/Primitives'
 
 const Flow = ({ from, to, verb }: { from: string; to: string; verb: string }) => (
   <span className="flex min-w-0 flex-wrap items-center gap-2">
-    <span className="flex min-w-0 items-center gap-1.5"><Avatar name={from} size="sm" />{from}</span>
+    <span className="flex min-w-0 items-center gap-1.5"><Avatar name={from} size="sm" /><span className="min-w-0">{from}</span></span>
     <Icon name="arrow" className="size-4 text-(--muted)" /><span className="sr-only">{verb}</span>
-    <span className="flex min-w-0 items-center gap-1.5"><Avatar name={to} size="sm" />{to}</span>
+    <span className="flex min-w-0 items-center gap-1.5"><Avatar name={to} size="sm" /><span className="min-w-0">{to}</span></span>
   </span>
 )
 
@@ -39,10 +40,12 @@ export default function SettleUp() {
   })
   const [mode, setMode] = useState<'exact' | 'greedy'>('exact')
   const [qr, setQr] = useState('')
+  const [initiated, setInitiated] = useState('')
+  const [formProblem, setFormProblem] = useState('')
   const [paying, setPaying] = useState<Transfer | null>(null) // "I paid" waiting for a yes
   const [form, setForm] = useState({ from: '', to: '', amount: '' })
   // One request_key per payment, kept until it succeeds, so retries cannot duplicate it
-  const keys = useRef(new Map<string, string>())
+  const [sendPayment] = useState(() => createPaymentRecorder(uuid))
   const rpc = useMutation({
     mutationFn: async ({ fn, args }: { fn: string; args: object; autoConfirmed?: boolean }) => {
       const { error } = await supabase.rpc(fn, args)
@@ -55,20 +58,24 @@ export default function SettleUp() {
       } else {
         toast((v.args as { p_approve: boolean }).p_approve ? 'Payment confirmed' : 'Payment rejected')
       }
-      return queryClient.invalidateQueries({ queryKey: ['group', groupId] })
+      return Promise.all([queryClient.invalidateQueries({ queryKey: ['group', groupId] }), queryClient.invalidateQueries({ queryKey: ['totals'] })])
     },
   })
 
   const error = query.error ?? upi.error
-  const upiRows = userIds.length ? upi.data : []
-  if (!query.data || !upiRows)
-    return error ? <ErrorBox error={error} onRetry={() => { query.refetch(); upi.refetch() }} /> : <Loading />
+  const upiRows = upi.data ?? []
+  if (!query.data)
+    return error ? <ErrorBox error={error} onRetry={() => query.refetch()} /> : <Loading />
   const { group, members, expenses, settlements } = query.data
-  if (!group) return <p className="card">Group not found, or you are not a member.</p>
+  if (!group) return <Recovery title="Group unavailable" description="This group no longer exists or you do not have access." />
 
   const name = (id: string) => members.find((m) => m.id === id)?.display_name ?? 'Unknown'
   const me = members.find((m) => m.user_id === user.id)
   const isCreator = group.created_by === user.id
+  const canReview = (to: string) => {
+    const receiver = members.find((m) => m.id === to)
+    return receiver?.user_id ? receiver.user_id === user.id : isCreator
+  }
   const pending = settlements.filter((s) => s.status === 'pending')
   const past = settlements.filter((s) => s.status !== 'pending').sort((a, b) => b.created_at.localeCompare(a.created_at))
   // Pending payments count here, so nobody is told to pay the same debt twice
@@ -81,24 +88,21 @@ export default function SettleUp() {
   )
   const exact = exactSettleUp(balances)
   const greedy = greedySettleUp(balances)
-  const shown = mode === 'exact' ? exact.transfers : greedy
+  const shown = [...(mode === 'exact' ? exact.transfers : greedy)].sort((a, b) => Number(b.from === me?.id) - Number(a.from === me?.id))
   const saved = greedy.length - exact.transfers.length
 
   async function record(t: Transfer) {
     const id = `${t.from}:${t.to}:${t.amount_paise}`
-    const key = keys.current.get(id) ?? uuid()
-    keys.current.set(id, key)
     const payee = members.find((m) => m.id === t.to)
     // Mirrors SQL: coalesce(v_to.user_id = auth.uid(), is_group_creator)
     const autoConfirmed = payee?.user_id ? payee.user_id === user.id : isCreator
-    await rpc.mutateAsync({
+    return sendPayment(id, (key) => rpc.mutateAsync({
       fn: 'record_settlement',
       autoConfirmed,
       args: {
         p_group_id: groupId, p_from_member: t.from, p_to_member: t.to, p_amount_paise: t.amount_paise, p_request_key: key,
       },
-    })
-    keys.current.delete(id)
+    }))
   }
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -106,12 +110,13 @@ export default function SettleUp() {
     try {
       const amount_paise = parseRupees(form.amount)
       if (!form.from || !form.to || form.from === form.to) {
-        toast('Choose two different people', true)
+        setFormProblem('Choose two different people.')
         return
       }
-      await record({ from: form.from, to: form.to, amount_paise })
+      if (!await record({ from: form.from, to: form.to, amount_paise })) return
       setForm({ from: '', to: '', amount: '' })
-    } catch (err) { toast((err as Error).message, true) }
+      setFormProblem('')
+    } catch (err) { setFormProblem((err as Error).message) }
   }
   async function copy(id: string) {
     try { await navigator.clipboard.writeText(id); toast('UPI ID copied') }
@@ -123,92 +128,104 @@ export default function SettleUp() {
       <GroupHeader groupId={groupId} group={group} members={members} userId={user.id}
         onRetry={query.isRefetchError || upi.isRefetchError
           ? () => { query.refetch(); if (userIds.length) upi.refetch() } : undefined} />
-      <h2 className="text-xl font-bold">Settle up</h2>
-      <div className="flex gap-2">
+      <header><h2 className="text-2xl font-semibold tracking-tight">Settle up</h2><p className="mt-1 text-sm text-(--muted)">Pay outside Expense Splitter, record what was sent, and confirm receipt in the group.</p></header>
+      {rpc.error && <ErrorBox error={rpc.error} />}
+      <section aria-labelledby="pending-payments" className={`${panel} divide-y divide-(--line)`}>
+        <div className="flex flex-wrap items-center gap-2 p-4"><h3 id="pending-payments" className={sectionTitle}>Pending payments</h3><StatusBadge tone={pending.length ? 'warning' : 'neutral'}>{pending.length}</StatusBadge></div>
+        {pending.length === 0 && <p className="px-4 py-4 text-sm text-(--muted)">No recorded payments are waiting for confirmation.</p>}
+        {[...pending].sort((a, b) => Number(canReview(b.to_member)) - Number(canReview(a.to_member))).map((s) => (
+          <div key={s.id} className="space-y-3 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2"><Flow from={name(s.from_member)} to={name(s.to_member)} verb="paid" /><strong><Money paise={s.amount_paise} /></strong></div>
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusBadge tone="warning">Recorded · awaiting confirmation</StatusBadge>
+              {canReview(s.to_member) ? <div className="flex flex-wrap gap-2">
+                {[true, false].map((ok) => <Button key={String(ok)} tone={ok ? 'primary' : 'secondary'} disabled={rpc.isPending}
+                  onClick={() => rpc.mutate({ fn: 'review_settlement', args: { p_settlement_id: s.id, p_approve: ok } })}>{ok ? 'Confirm receipt' : 'Reject payment'}</Button>)}
+              </div> : <span className="text-sm text-(--muted)">Waiting for {members.find((m) => m.id === s.to_member)?.user_id ? name(s.to_member) : 'the group creator'}</span>}
+            </div>
+          </div>
+        ))}
+      </section>
+      <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_19rem]">
+      <section aria-labelledby="suggestions" className="min-w-0 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+      <h3 id="suggestions" className={sectionTitle}>Suggested transfers</h3>
+      <div className="flex flex-wrap gap-1 rounded-control border border-(--line) bg-(--surface) p-1" role="group" aria-label="Transfer calculation method">
         {(['exact', 'greedy'] as const).map((m) => (
-          <button key={m} type="button" aria-pressed={mode === m} className={mode === m ? 'btn' : 'btn-alt'} onClick={() => setMode(m)}>
+          <Button key={m} aria-pressed={mode === m} tone={mode === m ? 'primary' : 'ghost'} onClick={() => setMode(m)}>
             {m === 'exact' ? 'Exact' : 'Greedy'} ({m === 'exact' ? exact.transfers.length : greedy.length})
-          </button>
+          </Button>
         ))}
       </div>
+      </div>
       {exact.mode === 'greedy' && <p className="text-sm text-(--muted)">More than 15 people have a balance, so Exact uses the greedy method.</p>}
-      {saved > 0 && <p className="rounded-lg bg-amber-100 p-3 font-semibold text-amber-950 dark:bg-amber-950/60 dark:text-amber-200">Exact saves {saved} transfer{saved > 1 && 's'}.</p>}
-      {pending.length > 0 && <p className="text-sm text-(--muted)">Suggestions assume pending payments will be confirmed.</p>}
+      {saved > 0 && <p className="text-sm font-medium text-(--positive)">Exact uses {saved} fewer {saved === 1 ? 'transfer' : 'transfers'}.</p>}
+      {pending.length > 0 && <p className="text-sm text-(--muted)">Suggestions assume pending payments will be confirmed. The group balance includes only confirmed payments.</p>}
       {pendingReversal && (
-        <p role="alert" className="rounded-lg bg-amber-50 p-3 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+        <p role="alert" className="rounded-control bg-(--warning-soft) p-3 text-sm text-(--warning)">
           A pending payment exceeds what that person currently owes, so suggestions temporarily reverse the extra amount until it is reviewed.
         </p>
       )}
       {shown.length === 0 && pending.length > 0 && (
-        <div className="card space-y-2 text-center">
-          <h3 className="text-lg font-bold">Waiting for confirmation</h3>
-          <p className="text-(--muted)">Check the pending payments below.</p>
-        </div>
+        <EmptyState icon="clock" title="Waiting for confirmation" description="There are no additional transfers suggested. Review the pending payments above." />
       )}
       {shown.length === 0 && pending.length === 0 && (
-        <div className="card space-y-2 text-center">
-          <h3 className="text-lg font-bold">All settled up!</h3>
-          <p className="text-(--muted)">Add an expense or invite friends to get started.</p>
-          <Link to={`/groups/${groupId}/expenses/new`} className="btn flex items-center justify-center gap-2"><Icon name="plus" />Add expense</Link>
-        </div>
+        <EmptyState icon="check" title="All settled up" description="No transfers are needed for this group." action={<ActionLink to={`/groups/${groupId}/expenses/new`}><Icon name="plus" />Add expense</ActionLink>} />
       )}
 
-      {shown.map((t) => {
+      {upi.error && <ErrorBox error={{ message: 'Couldn’t load UPI IDs. You can still record and review payments.' }} onRetry={() => upi.refetch()} />}
+      {shown.length > 0 && <div className={`${panel} divide-y divide-(--line)`}>{shown.map((t) => {
         const id = `${t.from}:${t.to}:${t.amount_paise}`
         const payee = members.find((m) => m.id === t.to)!
         const vpa = upiRows.find((p) => p.id === payee.user_id)?.upi_id
         const link = vpa ? buildUpiLink(vpa, payee.display_name, t.amount_paise, group.name) : null
+        const isPayer = me?.id === t.from
         const settleUrl = `${window.location.origin}/groups/${groupId}/settle`
         const remindText = me?.id === t.to
           ? `Hi ${name(t.from)}, you owe ${formatPaise(t.amount_paise)} for ${group.name}. Settle up here: ${settleUrl}`
           : `Reminder: ${name(t.from)} owes ${formatPaise(t.amount_paise)} to ${name(t.to)} for ${group.name}. Settle up here: ${settleUrl}`
         const remindUrl = `https://wa.me/?text=${encodeURIComponent(remindText)}`
         return (
-          <div key={id} className="card space-y-2">
-            <p className="text-sm"><Flow from={name(t.from)} to={name(t.to)} verb="pays" /></p>
-            <p className="text-3xl font-bold">{formatPaise(t.amount_paise)}</p>
-            {link && vpa ? (
+          <div key={id} className="min-w-0 space-y-3 p-4 sm:p-5">
+            <div className="flex flex-wrap items-center gap-2"><StatusBadge tone={isPayer ? 'negative' : me?.id === t.to ? 'positive' : 'neutral'}>{isPayer ? 'Suggested · you pay' : me?.id === t.to ? 'Suggested · to you' : 'Suggested · group transfer'}</StatusBadge></div>
+            <div className="flex flex-wrap items-center justify-between gap-3"><Flow from={name(t.from)} to={name(t.to)} verb="pays" /><strong className="text-xl tracking-tight"><Money paise={t.amount_paise} /></strong></div>
+            {isPayer && link && vpa ? (
               <>
                 <p className="break-all text-sm text-(--muted)">{vpa}</p>
-                <a className="btn flex items-center justify-center gap-2 py-3.5! text-lg" href={link}><Icon name="pay" />Pay via UPI</a>
-                <div className="flex gap-2">
-                  <button type="button" className="btn-alt flex items-center justify-center gap-2" onClick={() => setQr(qr === id ? '' : id)}><Icon name="qr" />{qr === id ? 'Hide QR' : 'Show QR'}</button>
-                  <button type="button" className="btn-alt flex items-center justify-center gap-2" onClick={() => copy(vpa)}><Icon name="copy" />Copy UPI ID</button>
+                <div className="flex flex-wrap gap-2">
+                  <a className="btn inline-flex w-auto! items-center gap-2 text-sm" href={link} onClick={() => setInitiated(id)}><Icon name="pay" />Pay in a UPI app</a>
+                  <Button aria-expanded={qr === id} onClick={() => setQr(qr === id ? '' : id)}><Icon name="qr" />{qr === id ? 'Hide QR' : 'Show QR'}</Button>
+                  <Button onClick={() => copy(vpa)}><Icon name="copy" />Copy UPI ID</Button>
                 </div>
-                {qr === id && (
-                  <div className="mx-auto w-fit max-w-full rounded-xl border border-(--line) bg-white p-3 text-center text-slate-900">
-                    <QRCodeSVG value={link} size={240} marginSize={4} className="h-auto max-w-full" />
-                    <small className="block">Scan with a UPI app to pay {formatPaise(t.amount_paise)}</small>
-                  </div>
-                )}
+                {qr === id && <div className="rounded-panel border border-(--line) bg-(--bg) p-3"><QrPanel value={link} caption={`Scan with a UPI app to pay ${formatPaise(t.amount_paise)}`} /></div>}
+                <p role="status" className="text-sm text-(--muted)">{initiated === id ? 'UPI app launch requested. Check the result in your UPI app before recording the payment.' : 'Opening a UPI app does not record or verify a payment.'}</p>
               </>
-            ) : payee.user_id === user.id ? (
-              <Link to="/profile" className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-(--accent) underline">
+            ) : !link && payee.user_id === user.id && !upi.isPending && !upi.error ? (
+              <ActionLink to="/profile" tone="ghost" className="px-0! text-(--accent)!">
                 <Icon name="user" className="size-4" />{vpa ? 'Fix' : 'Add'} your UPI ID in Profile
-              </Link>
-            ) : (
+              </ActionLink>
+            ) : isPayer && !upi.error ? (
               <p className="text-sm text-(--muted)">
-                {!payee.user_id
+                {upi.isPending && payee.user_id ? 'Looking up the recipient’s UPI ID…' : !payee.user_id
                   ? `${payee.display_name} has not joined, so there is no UPI ID.`
                   : vpa
                     ? `${payee.display_name}'s saved UPI ID (${vpa}) looks invalid. Ask them to update it in Profile.`
                     : `${payee.display_name} has not added a UPI ID yet.`}
               </p>
-            )}
-            {me?.id === t.from
-              ? <button type="button" className="btn" disabled={rpc.isPending} onClick={() => setPaying(t)}>I paid</button>
-              : <a className="btn-alt flex items-center justify-center gap-2" href={remindUrl} target="_blank" rel="noopener noreferrer"><Icon name="chat" />Remind on WhatsApp</a>}
+            ) : null}
+            {isPayer
+              ? <Button disabled={rpc.isPending} onClick={() => setPaying(t)}>Record payment</Button>
+              : <a className="btn-alt inline-flex w-auto! items-center gap-2 text-sm" href={remindUrl} target="_blank" rel="noopener noreferrer"><Icon name="chat" />Remind on WhatsApp</a>}
           </div>
         )
-      })}
-      {rpc.error && <ErrorBox error={rpc.error} />}
+      })}</div>}
+      </section>
       <ConfirmDialog open={!!paying} tone="primary" action="Record payment" disabled={rpc.isPending}
         title={paying ? `Record ${formatPaise(paying.amount_paise)} paid to ${name(paying.to)}?` : ''}
         onClose={() => setPaying(null)}
         onConfirm={() => {
           if (!paying) return
-          setPaying(null)
-          record(paying).catch(() => {})
+          record(paying).then((recorded) => { if (recorded) setPaying(null) }).catch(() => {})
         }}>
         <p className="text-sm text-(--muted)">
           {paying && (() => {
@@ -219,61 +236,41 @@ export default function SettleUp() {
               : `It will show as awaiting confirmation until ${payee?.user_id ? name(paying.to) : 'the group creator'} confirms it.`
           })()}
         </p>
+        {rpc.error && <ErrorBox error={rpc.error} />}
       </ConfirmDialog>
-
-      <h2 className="font-bold">Pending payments</h2>
-      {pending.length === 0 && <p className="card">No payments waiting for confirmation.</p>}
-      {pending.map((s) => {
-        const to = members.find((m) => m.id === s.to_member)!
-        const canReview = to.user_id ? to.user_id === user.id : isCreator
-        return (
-          <div key={s.id} className="card space-y-2 border-amber-500!">
-            <span className="inline-block rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-950 dark:bg-amber-950/80 dark:text-amber-200">
-              Awaiting confirmation
-            </span>
-            <p className="flex flex-wrap items-center justify-between gap-2"><Flow from={name(s.from_member)} to={name(s.to_member)} verb="paid" /><strong>{formatPaise(s.amount_paise)}</strong></p>
-            {canReview ? (
-              <div className="flex gap-2">
-                {[true, false].map((ok) => (
-                  <button key={String(ok)} type="button" className={ok ? 'btn' : 'btn-alt'} disabled={rpc.isPending}
-                    onClick={() => rpc.mutate({ fn: 'review_settlement', args: { p_settlement_id: s.id, p_approve: ok } })}>
-                    {ok ? 'Confirm' : 'Reject'}
-                  </button>
-                ))}
-              </div>
-            ) : <small className="text-(--muted)">Waiting for {name(s.to_member)}</small>}
-          </div>
-        )
-      })}
-
-      <form onSubmit={submit} className="card space-y-2">
-        <h2 className="font-bold">Record a payment</h2>
+      <form onSubmit={submit} onChange={() => setFormProblem('')} className={`${panel} space-y-3 p-4 sm:p-5`}>
+        <h3 className={sectionTitle}>Record a payment</h3>
+        <p className="text-sm text-(--muted)">Log money already sent by UPI, cash, or another method. This does not send money.</p>
         {(['from', 'to'] as const).map((k) => (
-          <select key={k} className="input" required aria-label={k === 'from' ? 'Who paid' : 'Who received'}
+          <label key={k} className="block text-sm font-medium">{k === 'from' ? 'Who paid' : 'Who received'}<select className="input mt-2" required
             value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })}>
             <option value="">{k === 'from' ? 'Who paid?' : 'Who received?'}</option>
             {members.map((m) => <option key={m.id} value={m.id}>{m.display_name}</option>)}
-          </select>
+          </select></label>
         ))}
-        <input className="input" inputMode="decimal" required aria-label="Amount in rupees" placeholder="Amount (₹)"
-          value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
-        <button className="btn-alt" disabled={rpc.isPending}>Record payment</button>
+        <label className="block text-sm font-medium">Amount (₹)<input className="input mt-2" inputMode="decimal" required placeholder="0.00"
+          value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></label>
+        {formProblem && <p role="alert" className="text-sm text-(--negative)">{formProblem}</p>}
+        <Button type="submit" disabled={rpc.isPending}>{rpc.isPending ? 'Please wait…' : 'Record payment'}</Button>
       </form>
+      </div>
 
-      <h2 className="font-bold">Past payments</h2>
-      {past.length === 0 && <p className="card">No past payments yet.</p>}
+      <section aria-label="Past payments" className={`${panel} divide-y divide-(--line)`}>
+      <h3 className={`${sectionTitle} p-4`}>Past payments</h3>
+      {past.length === 0 && <p className="p-4 text-sm text-(--muted)">No confirmed or rejected payments yet.</p>}
       {past.map((s) => (
-        <div key={s.id} className="card flex flex-wrap items-center justify-between gap-2">
-          <span>
+        <div key={s.id} className="flex flex-wrap items-center justify-between gap-2 p-4">
+          <span className="min-w-0">
             <Flow from={name(s.from_member)} to={name(s.to_member)} verb="paid" />
-            <small className="block text-(--muted)">{new Date(s.created_at).toLocaleDateString('en-IN')}</small>
+            <span className="mt-1 block text-sm text-(--muted)">{new Date(s.created_at).toLocaleDateString('en-IN')}</span>
           </span>
-          <span className="text-right">
-            <strong className="block">{formatPaise(s.amount_paise)}</strong>
-            <small className={`capitalize ${s.status === 'confirmed' ? 'text-teal-800 dark:text-teal-400' : 'text-red-700 dark:text-red-400'}`}>{s.status}</small>
+          <span className="flex flex-wrap items-center gap-2">
+            <strong><Money paise={s.amount_paise} /></strong>
+            <StatusBadge tone={s.status === 'confirmed' ? 'positive' : 'negative'}>{s.status === 'confirmed' ? 'Confirmed' : 'Rejected'}</StatusBadge>
           </span>
         </div>
       ))}
+      </section>
     </>
   )
 }

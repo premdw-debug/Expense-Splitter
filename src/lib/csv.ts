@@ -16,6 +16,10 @@ export function csvCell(value: unknown): string {
 
 const row = (cells: unknown[]) => cells.map(csvCell).join(',')
 const paiseNumber = (p: number) => paiseToInput(p)
+type CsvMember = Pick<Member, 'id' | 'display_name'>
+type CsvExpense = Pick<Expense, 'id' | 'paid_by' | 'amount_paise' | 'title' | 'category' | 'split_type' | 'spent_on' | 'deleted_at'> & {
+  splits: Pick<Split, 'expense_id' | 'member_id' | 'share_paise'>[]
+}
 
 function memberHeaders(members: Pick<Member, 'display_name'>[]): string[] {
   const seen = new Map<string, number>()
@@ -26,23 +30,11 @@ function memberHeaders(members: Pick<Member, 'display_name'>[]): string[] {
   })
 }
 
-export function buildGroupCsv(
-  groupName: string,
-  members: Pick<Member, 'id' | 'display_name'>[],
-  expenses: (Pick<Expense, 'id' | 'paid_by' | 'amount_paise' | 'title' | 'category' | 'split_type' | 'spent_on' | 'deleted_at'> & {
-    splits: Pick<Split, 'expense_id' | 'member_id' | 'share_paise'>[]
-  })[],
-  settlements: Pick<Settlement, 'from_member' | 'to_member' | 'amount_paise' | 'status' | 'created_at' | 'confirmed_at'>[],
-): string {
+function expenseTable(members: CsvMember[], expenses: CsvExpense[]) {
   const labels = memberHeaders(members)
   const nameById = new Map(members.map((m, i) => [m.id, labels[i]]))
   const liveExpenses = expenses.filter((e) => !e.deleted_at)
-  const allSplits = liveExpenses.flatMap((e) => e.splits)
-  const balances = computeBalances(members, liveExpenses, allSplits, settlements)
-
   const lines: string[] = [
-    row(['Group', groupName]),
-    '',
     row(['Date', 'Title', 'Category', 'Paid by', 'Split type', 'Amount (INR)', ...labels.map((l) => `${l} share (INR)`)]),
   ]
 
@@ -58,6 +50,22 @@ export function buildGroupCsv(
       ...members.map((m) => paiseNumber(byMember.get(m.id) ?? 0)),
     ]))
   }
+  return { lines, nameById, liveExpenses }
+}
+
+export function buildFilteredExpensesCsv(groupName: string, members: CsvMember[], expenses: CsvExpense[]): string {
+  return [row(['Group', groupName]), row(['Scope', 'Filtered expenses only — excludes settlements and group balances']), '', ...expenseTable(members, expenses).lines].join('\r\n') + '\r\n'
+}
+
+export function buildGroupCsv(
+  groupName: string,
+  members: CsvMember[],
+  expenses: CsvExpense[],
+  settlements: Pick<Settlement, 'from_member' | 'to_member' | 'amount_paise' | 'status' | 'created_at' | 'confirmed_at'>[],
+): string {
+  const { lines: expenseLines, nameById, liveExpenses } = expenseTable(members, expenses)
+  const balances = computeBalances(members, liveExpenses, liveExpenses.flatMap((e) => e.splits), settlements)
+  const lines = [row(['Group', groupName]), '', ...expenseLines]
 
   lines.push('', row(['Member Summary']), row(['Member', 'Paid (INR)', 'Share (INR)', 'Confirmed sent (INR)', 'Confirmed received (INR)', 'Net balance (INR)']))
   const paidTotals = new Map<string, number>()

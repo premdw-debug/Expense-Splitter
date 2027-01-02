@@ -8,7 +8,8 @@ import { uuid } from '../lib/uuid'
 import { useGroupData } from '../lib/useGroupData'
 import { useAuth } from '../components/AuthProvider'
 import { Avatar, Icon } from '../components/Icons'
-import { BackLink, ErrorBox, Loading } from '../components/Status'
+import { BackLink, ErrorBox, Loading, Recovery } from '../components/Status'
+import { ActionLink, Button, Money, PageHeading, StatusBadge, panel, sectionTitle } from '../components/Primitives'
 import { History } from '../components/History'
 import { ConfirmDialog, toast } from '../components/ui'
 import type { Expense, Member, Split } from '../types/db'
@@ -21,16 +22,23 @@ export default function ExpensePage() {
     ? <ErrorBox error={query.error} onRetry={() => query.refetch()} /> : <Loading />
   const expense = query.data.expenses.find((e) => e.id === expenseId)
   const me = query.data.members.find((m) => m.user_id === user.id)
-  if (!me || (expenseId && !expense))
-    return <p className="card">Expense or group not found. <BackLink to="/">Go home</BackLink></p>
-  return <ExpenseForm key={expenseId ?? 'new'} groupId={groupId!} members={query.data.members} meId={me.id} expense={expense} />
+  if (!query.data.group || !me || (expenseId && !expense))
+    return <Recovery title="Expense unavailable" description="The expense may have been deleted or you may not have access to this group." />
+  return <ExpenseForm key={`${groupId}:${expenseId ?? 'new'}`} groupId={groupId!} groupName={query.data.group.name} members={query.data.members} meId={me.id} expense={expense} />
 }
 
-type Props = { groupId: string; members: Member[]; meId: string; expense?: Expense & { splits: Split[] } }
+type Props = { groupId: string; groupName: string; members: Member[]; meId: string; expense?: Expense & { splits: Split[] } }
 
 const CATEGORIES = ['general', 'food', 'groceries', 'travel', 'rent', 'utilities', 'fun', 'other']
 
-function ExpenseForm({ groupId, members, meId, expense }: Props) {
+const splitModes = [
+  { id: 'equal', label: 'Equal', description: 'Divide the expense evenly among the people selected.' },
+  { id: 'exact', label: 'Exact ₹', description: 'Enter each person’s amount. Together they must equal the expense total.' },
+  { id: 'percent', label: 'Percent', description: 'Enter each person’s percentage. The split must add up to 100%.' },
+  { id: 'shares', label: 'Shares', description: 'Use relative weights. For example, 2 shares pays twice as much as 1 share.' },
+] as const
+
+function ExpenseForm({ groupId, groupName, members, meId, expense }: Props) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [requestKey] = useState(() => uuid()) // same key for every retry of this form
@@ -50,6 +58,7 @@ function ExpenseForm({ groupId, members, meId, expense }: Props) {
   const [spentOn, setSpentOn] = useState(() => expense?.spent_on ?? new Date().toLocaleDateString('en-CA'))
   const defaultTitle = category[0].toUpperCase() + category.slice(1)
   const resolvedTitle = title.trim() || defaultTitle
+  const selected = members.filter((m) => picked.includes(m.id))
 
   // Recomputed on each render, so the preview and the saved splits always match
   let shares: money.Share[] = []
@@ -57,7 +66,7 @@ function ExpenseForm({ groupId, members, meId, expense }: Props) {
   let problem = ''
   try {
     total = money.parseRupees(amount)
-    const ids = members.filter((m) => picked.includes(m.id)).map((m) => m.id) // join order
+    const ids = selected.map((m) => m.id) // join order
     if (!ids.length) throw new Error('Pick at least one member')
     if (type === 'equal') shares = money.splitEqual(total, ids)
     else if (type === 'exact') shares = money.splitExact(total,
@@ -66,13 +75,23 @@ function ExpenseForm({ groupId, members, meId, expense }: Props) {
     else shares = money.splitShares(total, ids.map((id) => ({ member_id: id, shares: Number(inputs[id] || 0) })))
   } catch (e) { problem = (e as Error).message }
 
+  // Compare the actual allocation with each unrounded share's floor for display only.
+  const reviewedShares = shares.map((share, index) => ({ ...share, name: selected[index].display_name, extra: false }))
+  if (reviewedShares.length && type !== 'exact') {
+    const weights = reviewedShares.map((share) => type === 'equal' ? 1n
+      : BigInt(Math.round(Number(inputs[share.member_id] || 0) * 100)))
+    const weightTotal = weights.reduce((sum, weight) => sum + weight, 0n)
+    reviewedShares.forEach((share, index) => {
+      share.extra = BigInt(share.share_paise) > BigInt(total) * weights[index] / weightTotal
+    })
+  }
+  const hasRounding = reviewedShares.some((share) => share.extra)
+
   const done = async () => {
-    await queryClient.invalidateQueries({ queryKey: ['group', groupId] })
+    await Promise.all([queryClient.invalidateQueries({ queryKey: ['group', groupId] }), queryClient.invalidateQueries({ queryKey: ['totals'] })])
     navigate(`/groups/${groupId}`, { replace: true })
   }
-  const fail = (e: Error) => toast(e.message, true)
   const save = useMutation({
-    onError: fail,
     mutationFn: async () => {
       const { error } = await supabase.rpc('save_expense', {
         p_group_id: groupId, p_paid_by: payer, p_amount_paise: total, p_title: resolvedTitle,
@@ -96,7 +115,6 @@ function ExpenseForm({ groupId, members, meId, expense }: Props) {
       })
       if (error) throw error
     },
-    onError: fail,
     onSuccess: () => { toast('Expense deleted'); return done() },
   })
   const busy = save.isPending || remove.isPending
@@ -108,35 +126,41 @@ function ExpenseForm({ groupId, members, meId, expense }: Props) {
   let left = ''
   try {
     if (type === 'exact' && total > 0) {
-      const rest = total - picked.reduce((s, id) => s + money.parseRupees(inputs[id] || '0', true), 0)
-      left = `${money.formatPaise(Math.abs(rest))} ${rest < 0 ? 'over' : 'left'}`
+      const rest = total - selected.reduce((s, m) => s + money.parseRupees(inputs[m.id] || '0', true), 0)
+      left = `${money.formatPaise(Math.abs(rest))} ${rest < 0 ? 'over-allocated' : 'unallocated'}`
     } else if (type === 'percent') {
-      const rest = Math.round((100 - picked.reduce((s, id) => s + Number(inputs[id] || 0), 0)) * 100) / 100
-      if (Number.isFinite(rest)) left = `${Math.abs(rest)}% ${rest < 0 ? 'over' : 'left'}`
+      const rest = Math.round((100 - selected.reduce((s, m) => s + Number(inputs[m.id] || 0), 0)) * 100) / 100
+      if (Number.isFinite(rest)) left = `${Math.abs(rest)}% ${rest < 0 ? 'over-allocated' : 'unallocated'}`
     }
   } catch { /* validation alert below explains invalid input */ }
 
   return (
-    <form onSubmit={submit} className="mx-auto max-w-xl space-y-3">
-      <BackLink to={`/groups/${groupId}`}>Back to group</BackLink>
-      <h1 className="text-2xl font-bold">{expense ? 'Edit expense' : 'Add expense'}</h1>
-      <label className="block">Amount (₹)
-        <input className="input mt-1 text-2xl font-semibold" inputMode="decimal" required autoFocus={!expense}
+    <div className="space-y-5">
+      <BackLink to={`/groups/${groupId}`}>Back to {groupName}</BackLink>
+      <PageHeading title={expense ? 'Edit expense' : 'Add expense'} description={expense ? `Update “${expense.title}” and review how it’s split.` : 'Enter what was paid, choose who shares it, then review the amounts.'} />
+      <form onSubmit={submit} className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(15rem,21rem)]">
+      <div className="min-w-0 space-y-5">
+      <section aria-labelledby="expense-details" className={`${panel} space-y-4 p-4 sm:p-6`}>
+      <h2 id="expense-details" className={sectionTitle}>1. Expense details</h2>
+      <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+      <label className="block min-w-0 text-sm font-medium">Amount (₹)
+        <input className="input mt-2 font-semibold" inputMode="decimal" required autoFocus={!expense} placeholder="0.00"
           value={amount} onChange={(e) => setAmount(e.target.value)} />
       </label>
-      <label className="block">Title (optional)
-        <input className="input mt-1" placeholder={`Defaults to ${defaultTitle}`} value={title} onChange={(e) => setTitle(e.target.value)} />
+      <label className="block min-w-0 text-sm font-medium">Title (optional)
+        <input className="input mt-2" placeholder={`Defaults to ${defaultTitle}`} value={title} onChange={(e) => setTitle(e.target.value)} />
       </label>
-      <label className="block">Paid by
-        <select className="input mt-1" value={payer} onChange={(e) => setPayer(e.target.value)}>
+      <label className="block min-w-0 text-sm font-medium">Paid by
+        <select className="input mt-2" value={payer} onChange={(e) => setPayer(e.target.value)}>
           {members.map((m) => <option key={m.id} value={m.id}>{m.display_name}</option>)}
         </select>
       </label>
-      <label className="block">Date
-        <input className="input mt-1" type="date" required value={spentOn} onChange={(e) => setSpentOn(e.target.value)} />
+      <label className="block min-w-0 text-sm font-medium">Date
+        <input className="input mt-2 min-w-0" type="date" required value={spentOn} onChange={(e) => setSpentOn(e.target.value)} />
       </label>
-      <fieldset>
-        <legend className="mb-1 font-bold">Category</legend>
+      </div>
+      <fieldset className="min-w-0">
+        <legend className="mb-2 text-sm font-semibold">Category</legend>
         <div className="flex flex-wrap gap-2">
           {(CATEGORIES.includes(category) ? CATEGORIES : [category, ...CATEGORIES]).map((c) => (
             <button key={c} type="button" aria-pressed={category === c}
@@ -144,38 +168,50 @@ function ExpenseForm({ groupId, members, meId, expense }: Props) {
               className={category === c
                 ? 'flex min-h-[44px] items-center gap-1.5 rounded-full bg-(--accent) px-3.5 text-sm font-semibold text-(--on-accent)'
                 : 'flex min-h-[44px] items-center gap-1.5 rounded-full border border-(--line) bg-(--surface) px-3.5 text-sm font-medium text-(--text)'}>
-              <Icon name={c} className="size-4" />{c[0].toUpperCase() + c.slice(1)}
+                  <Icon name={c} className="size-4" />{c[0].toUpperCase() + c.slice(1)}
             </button>
           ))}
         </div>
       </fieldset>
-      <fieldset>
-        <legend className="mb-1 font-bold">Split</legend>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {([['equal', 'Equal'], ['exact', 'Exact ₹'], ['percent', 'Percent'], ['shares', 'Shares']] as const).map(([next, label]) => (
-            <button key={next} type="button" aria-pressed={type === next} className={type === next ? 'btn' : 'btn-alt'} onClick={() => {
+      </section>
+      <section aria-labelledby="split-config" className={`${panel} space-y-4 p-4 sm:p-6`}>
+      <h2 id="split-config" className={sectionTitle}>2. Split configuration</h2>
+      <fieldset className="min-w-0">
+        <legend className="mb-2 text-sm font-semibold">Split method</legend>
+        <div className="grid grid-cols-2 gap-1 rounded-control border border-(--line) bg-(--bg) p-1 sm:grid-cols-4">
+          {splitModes.map(({ id: next, label }) => (
+            <Button key={next} aria-pressed={type === next} tone={type === next ? 'primary' : 'ghost'} className="px-2!" onClick={() => {
               if (next === type) return
               setType(next)
               setInputs(next === 'shares' ? Object.fromEntries(members.map((m) => [m.id, '1'])) : {})
-            }}>{label}</button>
+            }}>{label}</Button>
           ))}
         </div>
       </fieldset>
-      <div className="card divide-y divide-(--line) py-1!">
+      <p className="text-sm text-(--muted)">{splitModes.find((mode) => mode.id === type)?.description}</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold">Participants</h3>
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusBadge>{selected.length} selected</StatusBadge>
+          <a href="#expense-review" className="inline-flex min-h-11 items-center rounded-control px-2 text-sm font-semibold text-(--accent) underline xl:hidden">Review split</a>
+        </div>
+      </div>
+      {amount && problem && <p role="status" className="rounded-control bg-(--warning-soft) p-3 text-sm text-(--warning)">{problem}{left && <> · {left}</>}</p>}
+      <div className="divide-y divide-(--line) border-y border-(--line)">
         {members.map((m) => {
           const on = picked.includes(m.id)
           const share = shares.find((s) => s.member_id === m.id)
           return (
-            <div key={m.id} className="py-2">
-              <label className="flex min-h-[44px] items-center gap-2">
-                <input type="checkbox" className="size-5" checked={on}
+            <div key={m.id} className="grid min-w-0 items-center gap-x-3 py-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,9rem)]">
+              <label className={`grid min-h-11 min-w-0 cursor-pointer grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-2 pr-1 sm:grid-cols-[auto_auto_minmax(0,1fr)_minmax(0,7rem)] ${on && type !== 'equal' ? '' : 'sm:col-span-2'}`}>
+                <input type="checkbox" className="size-5 accent-(--accent)" checked={on}
                   onChange={() => setPicked(on ? picked.filter((id) => id !== m.id) : [...picked, m.id])} />
                 <Avatar name={m.display_name} size="sm" />
-                <span className="min-w-0 flex-1">{m.display_name}</span>
-                <strong>{!on ? 'Not included' : share ? money.formatPaise(share.share_paise) : '—'}</strong>
+                <span className="min-w-0 text-sm font-medium">{m.display_name}</span>
+                <strong className="col-start-3 min-w-0 pb-1 text-sm sm:col-start-4 sm:pb-0 sm:text-right">{!on ? 'Not included' : share ? <Money paise={share.share_paise} /> : 'Not calculated'}</strong>
               </label>
               {on && type !== 'equal' && (
-                <input className="input mt-2" inputMode="decimal" aria-label={`${m.display_name} ${type} share`}
+                <input className="input mb-2 sm:mb-0" inputMode="decimal" aria-label={`${m.display_name} ${type} share`}
                   placeholder={type === 'exact' ? '₹' : type === 'percent' ? '%' : 'Shares (e.g. 2)'}
                   value={inputs[m.id] ?? ''} onChange={(e) => setInputs({ ...inputs, [m.id]: e.target.value })} />
               )}
@@ -183,26 +219,53 @@ function ExpenseForm({ groupId, members, meId, expense }: Props) {
           )
         })}
       </div>
-      <div className="card flex flex-wrap justify-between gap-2 font-semibold" aria-live="polite">
-        <span>
-          Split preview: {picked.length} {picked.length === 1 ? 'person' : 'people'}
-          {total > 0 ? `, total ${money.formatPaise(total)}` : ''}
-        </span>
-        <span className="text-(--muted)">{!amount ? 'Enter an amount' : !problem ? 'Fully assigned' : left || 'Needs a fix'}</span>
+      </section>
       </div>
-      {amount && problem && <p role="alert" className="text-red-700 dark:text-red-400">{problem}</p>}
-      <button className="btn" disabled={busy || !!problem}>{save.isPending ? 'Saving…' : 'Save expense'}</button>
+      <section id="expense-review" tabIndex={-1} aria-labelledby="expense-review-heading" className={`${panel} space-y-4 p-4 sm:p-5 ${reviewedShares.length <= 6 ? 'xl:[@media(min-height:800px)]:sticky xl:top-4' : ''}`}>
+        <h2 id="expense-review-heading" className={sectionTitle}>3. Review and save</h2>
+        <dl className="space-y-2 text-sm" aria-live="polite">
+          <div><dt className="text-(--muted)">Expense total</dt><dd className="text-3xl font-semibold tracking-tight">{total > 0 ? <Money paise={total} /> : '—'}</dd></div>
+          <div className="flex flex-wrap justify-between gap-2 border-t border-(--line) pt-2"><dt>Participants</dt><dd className="font-semibold">{selected.length}</dd></div>
+          <div className="flex flex-wrap justify-between gap-2"><dt>Allocation</dt><dd className={`font-semibold ${!amount ? 'text-(--muted)' : problem ? 'text-(--warning)' : 'text-(--positive)'}`}>{!amount ? 'Enter an amount' : !problem ? 'Fully allocated' : left || 'Needs attention'}</dd></div>
+        </dl>
+        {reviewedShares.length > 0 && <div className="space-y-2 border-t border-(--line) pt-3">
+          <h3 className="text-sm font-semibold">Final shares</h3>
+          <ul className="divide-y divide-(--line) text-sm">
+            {reviewedShares.map((share) => <li key={share.member_id} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2">
+              <span className="min-w-0 [overflow-wrap:anywhere]">{share.name}</span>
+              <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1"><strong><Money paise={share.share_paise} /></strong>
+                {share.extra && <StatusBadge tone="warning">+1 paisa</StatusBadge>}
+              </span>
+            </li>)}
+          </ul>
+          {hasRounding && <p className="rounded-control bg-(--warning-soft) p-3 text-sm text-(--warning)">
+            {type === 'equal'
+              ? 'The total doesn’t divide evenly into whole paise. Leftover paise go one each in group join order.'
+              : 'Leftover paise go to the largest fractional shares first. Ties follow group join order.'}
+          </p>}
+        </div>}
+        {expense && expense.updated_at !== loadedAt && <p role="status" className="rounded-control bg-(--warning-soft) p-3 text-sm text-(--warning)">This expense has changed since you opened it. Return to the ledger and reopen it before editing the latest version.</p>}
+        {(save.error || remove.error) && <ErrorBox error={(save.error || remove.error)!} />}
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" tone="primary" disabled={busy || !!problem}>{save.isPending ? 'Saving…' : 'Save expense'}</Button>
+          <ActionLink to={`/groups/${groupId}`}>Cancel</ActionLink>
+        </div>
+      </section>
+      </form>
       {expense && (
-        <button type="button" className="btn-alt border-red-700! text-red-700! dark:border-red-400! dark:text-red-400!"
-          onClick={() => setConfirming(true)}><span className="flex items-center justify-center gap-2"><Icon name="trash" />Delete expense</span></button>
+        <div className="space-y-5">
+          <History groupId={groupId} expenseId={expense.id} members={members} />
+          <section className={`${panel} flex flex-wrap items-center justify-between gap-3 p-4`}>
+            <div><h2 className={sectionTitle}>Delete this expense</h2><p className="text-sm text-(--muted)">Removes it from the active ledger and recalculates balances.</p></div>
+            <Button tone="danger" disabled={busy} onClick={() => setConfirming(true)}><Icon name="trash" />Delete expense</Button>
+          </section>
+        </div>
       )}
       <ConfirmDialog open={confirming} title="Delete expense?" action={remove.isPending ? 'Deleting…' : 'Delete'} disabled={busy}
         onClose={() => setConfirming(false)}
         onConfirm={() => { setConfirming(false); remove.mutate() }}>
         <p className="text-sm text-(--muted)">Balances will be recalculated.</p>
       </ConfirmDialog>
-      {(save.error || remove.error) && <ErrorBox error={(save.error || remove.error)!} />}
-      {expense && <History groupId={groupId} expenseId={expense.id} members={members} />}
-    </form>
+    </div>
   )
 }

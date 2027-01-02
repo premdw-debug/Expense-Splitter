@@ -9,13 +9,14 @@ A mobile-first, installable web app (PWA) for IIT Roorkee hostel groups to split
 
 ## Features
 - **Auth & onboarding:** Google sign-in and passwordless email magic link via Supabase Auth; safe internal redirect validation; validated UPI IDs (`name@bank`) in Profile.
-- **Groups & invites:** Home screen with coloured totals, per-group balance cards, and collapsible Create/Join forms. Create groups, share WhatsApp invite links, **Join QR**, or short 8-character uppercase join codes (no `0/O`, `1/I/L` lookalikes) with optional **1-day, 7-day, or never** expiry; creators can remove members (preserving ledger rows if they have history), regenerate codes, and **delete groups** (exact name confirmation); settled members with no pending payments can **leave groups**.
+- **Groups & invites:** **Groups** dashboard shows net balance, money owed to you, and money you owe as separate cards, with a desktop sidebar group switcher (and mobile `Switch group` modal). Create and Join dialogs, WhatsApp invite links, **Join QR**, and short 8-character uppercase join codes (no `0/O`, `1/I/L` lookalikes) with optional **1-day, 7-day, or never** expiry; creators can remove members (preserving ledger rows if they have history), regenerate codes, and **delete groups** (exact name confirmation via **More → Group settings**); settled members with no pending payments can **leave groups**.
 - **Unclaimed members & claims:** Add hostel mates without accounts yet; they can request to claim their name later, and the group creator sees the claimant's name/email before approving or rejecting.
-- **Expenses & splits:** Equal, exact, percentage, and **shares** (`2:1:1`) splits stored in **whole paise** (no floating-point rupee math). Deterministic leftover-paise ordering (`created_at`, then `id`) and largest-remainder rounding with `BigInt` overflow protection. Auto-focuses Amount and defaults blank titles to the selected category.
-- **Idempotency & edit safety:** Unique `request_key` prevents duplicate expenses/settlements on double-taps or network retries; mismatched retries fail loudly. Optimistic locking (`updated_at`) prevents silent concurrent overwrites and stale deletes.
-- **History, audit breakdown & export:** Searchable **Activity & History** page with filter chips (`All`, `Expenses`, `Payments`, `Members`, `Deleted`), inline Before/After edit snapshots (including `spent_on` and `category`), paginated loading (50/page), a **Deleted** expenses view, a **"Why this balance?"** line-item proof, and **CSV export** (formula-injection safe, UTF-8 BOM for Excel).
-- **Settle-Up, WhatsApp & UPI:** Switch between **Greedy** and **Exact** minimum-transfer modes; pay via `upi://pay` deep link, QR code, or Copy UPI ID fallback; **Share on WhatsApp** + **Join QR** on the group page; **Remind on WhatsApp** on Settle Up; receiver-confirmed settlement workflow.
-- **Dark mode, pagination & PWA:** Persistent **Light / Dark** mode respecting system preference, paginated `fetchAll` queries bypassing Supabase's 1,000-row cap, and installable app shell (network-first navigation, no offline editing via `networkMode: 'always'`).
+- **Expenses & splits:** Equal, exact, percentage, and **shares** (`2:1:1`) splits stored in **whole paise** (no floating-point rupee math). The review shows final amounts per participant and marks anyone allocated a leftover paisa (`+1 paisa`), with deterministic join-order ties (`created_at`, then `id`) and `BigInt` overflow protection. Auto-focuses Amount and defaults blank titles to the selected category.
+- **Ledger filters & CSV export:** Filter expenses by inclusive date range, category, and payer (URL-synced) with matching subtotal. Export either the full group CSV or an **expenses-only filtered CSV** (formula-injection safe, UTF-8 BOM for Excel).
+- **Idempotency & edit safety:** Unique `request_key` plus synchronous double-submit blocking (`createPaymentRecorder`) prevents duplicate expenses/settlements on double-taps or network retries; mismatched retries fail loudly. Optimistic locking (`updated_at`) prevents silent concurrent overwrites and stale deletes.
+- **History, audit breakdown & export:** Searchable **Activity** page with filter chips (`All`, `Expenses`, `Payments`, `Members`, `Deleted`), inline Before/After edit snapshots (including `spent_on` and `category`), paginated loading (50/page), a **Deleted** expenses view, and a **"Why this balance?"** line-item proof.
+- **Settle-Up, WhatsApp & UPI:** Switch between **Greedy** and **Exact** minimum-transfer modes. The suggested payer can open a UPI app (`upi://pay`), show the payment QR, or copy the UPI ID (opening UPI doesn't verify or record a transfer). Recording requires confirmation and distinguishes auto-confirmed vs pending settlements; authorized recipients confirm or reject separately. WhatsApp reminders remain available.
+- **Dark mode, pagination & PWA:** Persistent **Light / Dark** mode respecting system preference, offline notice bar, paginated `fetchAll` queries bypassing Supabase's 1,000-row cap, and installable app shell (network-first navigation, no offline editing via `networkMode: 'always'`).
 
 ## Tech Stack
 | Layer | Choice | Why |
@@ -25,7 +26,7 @@ A mobile-first, installable web app (PWA) for IIT Roorkee hostel groups to split
 | Routing & Data | React Router v7 + TanStack Query | Clean routes, caching, `networkMode: 'always'` |
 | Backend & Auth | Supabase (PostgreSQL + Auth + RLS) | Zero separate server; DB enforces invariants |
 | Hosting | Vercel | SPA rewrite & no-cache `/sw.js` via `vercel.json` |
-| Tests | Vitest (24 unit tests) | Covers splits (equal/exact/%/shares), balances, settle-up, breakdown, CSV export, UPI validation, pagination, redirects |
+| Tests | Vitest (42 unit & UI tests) | Covers splits (equal/exact/%/shares), balances, settle-up, breakdown, CSV export (full + filtered), payment double-submit guard, UPI validation, pagination, redirects, and workflow views |
 
 ## Database Schema
 All writes that affect money or access go through `SECURITY DEFINER` RPCs. Row Level Security (RLS) is enabled on every table—outsiders and pending claims (`pending_user_id`) have **no** access to group data or peers' UPI IDs.
@@ -116,7 +117,7 @@ erDiagram
 4. Install, run, and verify:
    ```bash
    npm install
-   npm test       # 24 unit tests
+   npm test       # 42 unit & UI tests
    npm run build  # TypeScript check + production build
    npm run dev    # http://localhost:5173
    ```

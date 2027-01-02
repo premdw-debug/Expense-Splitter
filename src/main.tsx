@@ -1,6 +1,6 @@
 // Entry point: wires up data caching, routing and auth, then lists the routes.
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, Routes, Route, Link } from 'react-router-dom'
+import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider } from './components/AuthProvider'
 import { Layout, ProtectedRoute } from './components/Layout'
@@ -13,6 +13,7 @@ import Join from './pages/Join'
 import Profile from './pages/Profile'
 import Breakdown from './pages/Breakdown'
 import Activity from './pages/Activity'
+import { Recovery } from './components/Status'
 import './index.css'
 
 // 'always': fail right away when offline. The default would pause writes and replay them later.
@@ -45,7 +46,7 @@ createRoot(document.getElementById('root')!).render(
               <Route path="/groups/:groupId/activity" element={<Activity />} />
               <Route path="/profile" element={<Profile />} />
             </Route>
-            <Route path="*" element={<p>Page not found. <Link to="/" className="underline">Go home</Link></p>} />
+            <Route path="*" element={<Recovery />} />
           </Route>
         </Routes>
       </BrowserRouter>
