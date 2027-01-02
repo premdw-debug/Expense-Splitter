@@ -11,6 +11,7 @@ import { useAuth } from '../components/AuthProvider'
 import { Avatar, Icon } from '../components/Icons'
 import { ErrorBox, Loading, StaleBanner } from '../components/Status'
 import { Button, Modal, Money, StatusBadge } from '../components/Primitives'
+import { AmountRings } from '../components/AmountRings'
 
 // Accepts a bare code, an invite link, or the whole WhatsApp message
 // (a single-line input drops the line breaks, so "Code:" can follow the link with no space)
@@ -21,28 +22,36 @@ function inviteCodeFrom(text: string) {
 
 export function BalanceOverview({ totals, pending }: { totals?: { owed: number; owe: number }; pending: boolean }) {
   const net = totals ? totals.owed - totals.owe : undefined
+  const combined = totals ? totals.owed + totals.owe : 0
+  const incoming = combined && totals ? totals.owed / combined : 0
+  const outgoing = combined && totals ? totals.owe / combined : 0
   const metrics = [
-    { label: 'Net balance', value: net, note: 'Across all your groups', icon: 'wallet', style: 'bg-(--accent-soft)', iconStyle: 'bg-(--surface) text-(--accent)', signed: true, valueStyle: 'text-(--text)' },
-    { label: 'You are owed', value: totals?.owed, note: 'Others owe you', icon: 'inbound', style: 'bg-(--surface)', iconStyle: 'bg-(--accent-soft) text-(--positive)', valueStyle: 'text-(--positive)' },
-    { label: 'You owe', value: totals?.owe, note: 'You owe others', icon: 'outbound', style: 'bg-(--surface)', iconStyle: 'bg-(--negative-soft) text-(--negative)', valueStyle: 'text-(--negative)' },
+    { label: 'Net balance', value: net, note: 'Across all your groups', icon: 'wallet', iconStyle: 'bg-(--surface) text-(--accent) dark:bg-(--accent-soft)', signed: true, valueStyle: 'text-(--text)' },
+    { label: 'You are owed', value: totals?.owed, note: 'Others owe you', icon: 'inbound', iconStyle: 'bg-(--accent-soft) text-(--positive) dark:bg-(--positive-soft)', valueStyle: 'text-(--positive)', fraction: incoming, color: 'var(--positive)' },
+    { label: 'You owe', value: totals?.owe, note: 'You owe others', icon: 'outbound', iconStyle: 'bg-(--negative-soft) text-(--negative)', valueStyle: 'text-(--negative)', fraction: outgoing, color: 'var(--negative)' },
   ]
 
   return (
     <section aria-labelledby="balance-overview" aria-busy={pending} className="space-y-3">
       <h2 id="balance-overview" className="text-base font-semibold tracking-tight">Balance overview</h2>
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 dark:sm:grid-cols-2 dark:xl:grid-cols-4">
         {metrics.map((metric, i) => (
-          <div key={metric.label} className={`${i === 0 ? 'col-span-2 sm:col-span-1' : ''} ${metric.style} min-w-0 rounded-panel border border-(--line) p-3 shadow-panel sm:p-5`}>
-            <dt className="flex flex-wrap items-center gap-2.5 text-sm font-semibold">
+          <div key={metric.label} className={`relative min-w-0 rounded-panel border border-(--line) p-3 shadow-panel sm:p-5 dark:rounded-[1.25rem] dark:p-4 dark:sm:p-6 ${i === 0 ? 'col-span-2 bg-(--accent-soft) sm:col-span-1 dark:bg-(image:--feature) dark:sm:col-span-2' : 'bg-(--surface)'}`}>
+            <dt className="flex flex-wrap items-center gap-2.5 text-sm font-semibold dark:text-(--muted)">
               <span className={`grid size-8 shrink-0 place-items-center rounded-control ${metric.iconStyle}`}><Icon name={metric.icon} className="size-4" /></span>
               {metric.label}
             </dt>
-            <dd className="mt-3 min-w-0">
-              <span className={`block text-xl font-semibold tracking-tight sm:text-2xl xl:text-3xl ${metric.valueStyle}`}>
+            <dd className={`mt-3 min-w-0 ${i === 0 && totals ? 'dark:mt-4 dark:min-[360px]:pr-24 dark:sm:pr-36' : ''}`}>
+              <span className={`block text-xl font-semibold tracking-tight sm:text-2xl xl:text-3xl ${metric.valueStyle} ${i === 0 ? 'dark:text-[clamp(1.8rem,4vw,3.5rem)] dark:leading-[1.05] dark:font-bold dark:tracking-[-0.05em]' : 'dark:font-bold'}`}>
                 {metric.value === undefined ? <span className="text-sm text-(--muted)">{pending ? 'Loading…' : 'Unavailable'}</span> : <Money paise={metric.value} signed={metric.signed} />}
               </span>
               <span className="mt-1 block text-sm text-(--muted)">{metric.note}</span>
             </dd>
+            {i === 0 && totals && <AmountRings rings={[{ fraction: incoming, color: 'var(--accent)' }, { fraction: outgoing, color: 'var(--negative)' }]}
+              className="pointer-events-none absolute top-1/2 right-4 hidden size-[4.75rem] -translate-y-1/2 dark:min-[360px]:block dark:sm:right-6 dark:sm:size-28" />}
+            {metric.fraction !== undefined && totals && <div aria-hidden="true" className="mt-4 hidden h-[3px] rounded-full bg-(--chart-track) dark:block">
+              <div className="h-full rounded-full" style={{ width: `${metric.fraction * 100}%`, backgroundColor: metric.color }} />
+            </div>}
           </div>
         ))}
       </dl>
@@ -177,7 +186,7 @@ export default function Home() {
         )}
         {!!groups.data?.length && (
           <div className="rounded-panel border border-(--line) bg-(--surface) shadow-panel">
-            <div aria-hidden="true" className="flex justify-between rounded-t-panel border-b border-(--line) bg-(--hover) px-4 py-3 text-sm font-medium text-(--muted) sm:px-5">
+            <div aria-hidden="true" className="flex justify-between rounded-t-panel border-b border-(--line) bg-(--hover) px-4 py-3 text-sm font-medium text-(--muted) sm:px-5 dark:bg-(--lift)">
               <span>Group name</span><span className="sm:pr-8">Your balance</span>
             </div>
             <ul className="divide-y divide-(--line) [&>li:last-child>a]:rounded-b-panel">

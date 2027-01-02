@@ -11,7 +11,7 @@ import { Button, Modal } from './Primitives'
 
 type ThemeState = ReturnType<typeof useTheme>
 const navItem = 'flex min-h-11 min-w-11 items-center gap-3 rounded-control px-3 text-sm font-medium text-(--muted) hover:bg-(--hover) hover:text-(--text)'
-const selected = 'bg-(--accent-soft) text-(--accent)! hover:bg-(--accent-soft)!'
+const selected = 'bg-(--accent-soft) text-(--accent)! hover:bg-(--accent-soft)! dark:shadow-[inset_2px_0_0_var(--accent)]'
 function subscribeNetwork(notify: () => void) {
   window.addEventListener('online', notify)
   window.addEventListener('offline', notify)
@@ -71,10 +71,10 @@ function WorkspaceFrame({ userId, themeState }: { userId: string; themeState: Th
   return (
     <div className="min-h-dvh lg:pl-64">
       <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-control focus:bg-(--surface) focus:p-3">Skip to content</a>
-      <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-(--line) bg-(--surface) lg:flex">
+      <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-(--line) bg-(--surface) lg:flex dark:bg-(--shell)">
         <div className="px-5 pt-5 pb-6"><Brand /></div>
         <nav aria-label="Workspace" className="flex min-h-0 flex-1 flex-col px-3">
-          <Link to="/" aria-current={isDashboard ? 'page' : undefined} className={`${navItem} ${isDashboard || groupId ? selected : ''}`}><Icon name="users" />Groups</Link>
+          <Link to="/" aria-current={isDashboard ? 'page' : undefined} className={`${navItem} ${isDashboard || groupId ? selected : ''} ${groupId ? 'dark:bg-transparent dark:text-(--muted)! dark:shadow-none dark:hover:bg-(--hover)!' : ''}`}><Icon name="users" />Groups</Link>
           <div className="mt-6 min-h-0 flex-1 overflow-y-auto pb-3">
             <p className="mb-2 px-3 text-sm font-semibold text-(--muted)">Your groups</p>
             {groupLinks()}
@@ -85,7 +85,7 @@ function WorkspaceFrame({ userId, themeState }: { userId: string; themeState: Th
           </div>
         </nav>
       </aside>
-      <header className="border-b border-(--line) bg-(--surface)">
+      <header className="border-b border-(--line) bg-(--surface) dark:bg-(--shell)">
         <div className="mx-auto flex min-h-16 max-w-[85rem] items-center justify-between gap-1 px-3 sm:gap-4 sm:px-6 lg:hidden">
           <Brand />
           <nav aria-label="Workspace" className="flex shrink-0 items-center gap-0.5 sm:gap-2">
@@ -127,7 +127,7 @@ export function Layout() {
     <>
       {user && !publicPage ? <WorkspaceFrame userId={user.id} themeState={themeState} /> : (
         <div className="min-h-dvh">
-          <header className="border-b border-(--line) bg-(--surface)">
+          <header className="border-b border-(--line) bg-(--surface) dark:bg-(--shell)">
             <div className="mx-auto flex min-h-16 max-w-[85rem] items-center justify-between gap-3 px-4 sm:px-8">
               <Brand /><Appearance {...themeState} />
             </div>

@@ -26,7 +26,7 @@ A mobile-first, installable web app (PWA) for IIT Roorkee hostel groups to split
 | Routing & Data | React Router v7 + TanStack Query | Clean routes, caching, `networkMode: 'always'` |
 | Backend & Auth | Supabase (PostgreSQL + Auth + RLS) | Zero separate server; DB enforces invariants |
 | Hosting | Vercel | SPA rewrite & no-cache `/sw.js` via `vercel.json` |
-| Tests | Vitest (42 unit & UI tests) | Covers splits (equal/exact/%/shares), balances, settle-up, breakdown, CSV export (full + filtered), payment double-submit guard, UPI validation, pagination, redirects, and workflow views |
+| Tests | Vitest (43 unit & UI tests) | Covers splits (equal/exact/%/shares), balances, settle-up, breakdown, CSV export (full + filtered), payment double-submit guard, UPI validation, pagination, redirects, and workflow views |
 
 ## Database Schema
 All writes that affect money or access go through `SECURITY DEFINER` RPCs. Row Level Security (RLS) is enabled on every table—outsiders and pending claims (`pending_user_id`) have **no** access to group data or peers' UPI IDs.
@@ -117,7 +117,7 @@ erDiagram
 4. Install, run, and verify:
    ```bash
    npm install
-   npm test       # 42 unit & UI tests
+   npm test       # 43 unit & UI tests
    npm run build  # TypeScript check + production build
    npm run dev    # http://localhost:5173
    ```

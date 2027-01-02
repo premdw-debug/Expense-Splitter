@@ -19,6 +19,15 @@ describe('Groups dashboard balance presentation', () => {
     const html = renderToStaticMarkup(<BalanceOverview pending={false} />)
     expect(html.match(/Unavailable/g)).toHaveLength(3)
     expect(html).not.toContain('₹0.00')
+    expect(html).not.toContain('stroke-dasharray')
+  })
+
+  it('draws the dark overview rings in the same proportions as the displayed balances', () => {
+    const html = renderToStaticMarkup(<BalanceOverview totals={{ owed: 7500, owe: 2500 }} pending={false} />)
+    expect(html).toContain('stroke-dasharray="75 100"')
+    expect(html).toContain('stroke-dasharray="25 100"')
+    expect(html).toContain('₹75.00')
+    expect(html).toContain('₹25.00')
   })
 
   it('presents a long group name and its full payable balance in a deep link', () => {

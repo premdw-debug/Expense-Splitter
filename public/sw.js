@@ -1,6 +1,6 @@
 // Caches the app shell only. Cross-origin requests (all of Supabase) are never touched.
-const CACHE = 'shell-v1'
-const SHELL = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png']
+const CACHE = 'shell-v2'
+const SHELL = ['/', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png']
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {

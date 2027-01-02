@@ -30,14 +30,24 @@ export const Icon = ({ name, className = 'size-5' }: { name: string; className?:
 )
 
 export const BrandMark = ({ className = 'size-7' }: { className?: string }) => (
-  <svg viewBox="0 0 24 24" className={`shrink-0 text-(--accent) ${className}`} aria-hidden="true">
-    <rect width="24" height="24" rx="6" fill="currentColor" />
-    <path d="M6 17 18 7M6 8h5M13 16h5" stroke="var(--on-accent)" strokeWidth="2.25" strokeLinecap="round" />
+  <svg viewBox="0 0 100 100" className={`shrink-0 ${className}`} aria-hidden="true" focusable="false">
+    <rect width="100" height="100" rx="23" className="fill-[#006b63] dark:fill-[#65d6c2]" />
+    <path d="M73 24H38.5a11.5 11.5 0 0 0 0 23H73Z" className="fill-[#fcfefd] dark:fill-[#0d2924]" />
+    <path d="M27 52h34.5a11.5 11.5 0 0 1 0 23H27Z" className="fill-[#b2e2d6] dark:fill-[#245e54]" />
   </svg>
 )
 
-// Solid fills with white text keep contrast in light and dark
-const TONES = ['bg-teal-700', 'bg-blue-700', 'bg-violet-700', 'bg-rose-700', 'bg-amber-800', 'bg-emerald-800', 'bg-fuchsia-800', 'bg-slate-600']
+// Keep each member's color stable, with a quieter tint on charcoal surfaces.
+const TONES = [
+  'bg-teal-700 dark:bg-[#223a36] dark:text-[#a1e6d6]',
+  'bg-blue-700 dark:bg-[#283343] dark:text-[#afcbf4]',
+  'bg-violet-700 dark:bg-[#362e45] dark:text-[#d5c1f4]',
+  'bg-rose-700 dark:bg-[#3f2d34] dark:text-[#f1bac7]',
+  'bg-amber-800 dark:bg-[#3c3228] dark:text-[#f0d19b]',
+  'bg-emerald-800 dark:bg-[#26392f] dark:text-[#ade2bf]',
+  'bg-fuchsia-800 dark:bg-[#3a2e42] dark:text-[#e8bdec]',
+  'bg-slate-600 dark:bg-[#323339] dark:text-[#d2d0dc]',
+]
 
 export function Avatar({ name, size = 'md' }: { name: string; size?: 'sm' | 'md' }) {
   const words = name.trim().split(/\s+/).filter(Boolean)

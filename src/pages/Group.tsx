@@ -11,6 +11,7 @@ import { ErrorBox, Loading, Recovery } from '../components/Status'
 import { GroupHeader } from '../components/InviteDialog'
 import { ConfirmDialog, dayLabel, toast } from '../components/ui'
 import { ActionLink, Button, EmptyState, Money, StatusBadge, panel, sectionTitle } from '../components/Primitives'
+import { AmountRings } from '../components/AmountRings'
 
 const ledgerFilterKeys = ['from', 'to', 'category', 'payer'] as const
 
@@ -89,6 +90,7 @@ export default function Group() {
   const month = new Date().toLocaleDateString('en-CA').slice(0, 7)
   const sum = (list: typeof expenses) => list.reduce((t, e) => t + e.amount_paise, 0)
   const spent = sum(expenses)
+  const spentThisMonth = sum(expenses.filter((e) => e.spent_on.startsWith(month)))
   const ranked = [...new Set(expenses.map((e) => e.category))]
     .map((c) => ({ c, v: sum(expenses.filter((e) => e.category === c)) })).sort((a, b) => b.v - a.v)
   const slices = ranked.length > 4 ? [...ranked.slice(0, 3), { c: 'rest', v: ranked.slice(3).reduce((t, x) => t + x.v, 0) }] : ranked
@@ -132,18 +134,21 @@ export default function Group() {
       {tab === 'expenses' && (
         <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_19rem] 2xl:grid-cols-[minmax(0,1fr)_22rem]">
           <aside aria-label="Group balances and spending" className="grid min-w-0 items-start gap-3 sm:grid-cols-2 xl:col-start-2 xl:row-start-1 xl:grid-cols-1">
-            <section className={`min-w-0 space-y-2 rounded-panel border border-(--line) p-4 sm:p-5 ${mine < 0 ? 'bg-(--negative-soft)' : mine > 0 ? 'bg-(--positive-soft)' : 'bg-(--surface)'}`}>
-              <h2 className="text-sm font-semibold">Your confirmed balance</h2>
-              <p className={`text-3xl font-semibold tracking-tight ${mine < 0 ? 'text-(--negative)' : mine > 0 ? 'text-(--positive)' : ''}`}><Money paise={Math.abs(mine)} /></p>
+            <section className={`min-w-0 space-y-2 rounded-panel border border-(--line) p-4 sm:p-5 dark:bg-(--surface) dark:shadow-panel ${mine < 0 ? 'bg-(--negative-soft)' : mine > 0 ? 'bg-(--positive-soft)' : 'bg-(--surface)'}`}>
+              <h2 className="flex items-center gap-2 text-sm font-semibold dark:text-(--muted)"><Icon name="wallet" className="hidden size-4 text-(--accent) dark:inline-block" />Your confirmed balance</h2>
+              <p className={`text-3xl font-semibold tracking-tight dark:font-bold ${mine < 0 ? 'text-(--negative)' : mine > 0 ? 'text-(--positive)' : ''}`}><Money paise={Math.abs(mine)} /></p>
               <StatusBadge tone={mine > 0 ? 'positive' : mine < 0 ? 'negative' : 'neutral'}>{mine > 0 ? 'You are owed' : mine < 0 ? 'You owe' : 'Settled'}</StatusBadge>
               {myId && <div><ActionLink tone="ghost" className="px-0! text-(--accent)!" to={`/groups/${groupId}/balance/${myId}`}>Why this balance?<Icon name="right" className="size-4" /></ActionLink></div>}
             </section>
             <section aria-label="Group spending" className={`${panel} space-y-3 p-4 sm:p-5`}>
               <h2 className="text-sm font-semibold">Group spending</h2>
-              <dl className="grid grid-cols-2 gap-3">
-                <div className="min-w-0"><dt className="text-sm text-(--muted)">All time</dt><dd className="text-lg font-semibold"><Money paise={spent} /></dd></div>
-                <div className="min-w-0"><dt className="text-sm text-(--muted)">This month</dt><dd className="text-lg font-semibold"><Money paise={sum(expenses.filter((e) => e.spent_on.startsWith(month)))} /></dd></div>
-              </dl>
+              <div className="flex min-w-0 items-center gap-3">
+                <dl className={`grid min-w-0 flex-1 grid-cols-2 gap-3 ${spent > 0 ? 'dark:grid-cols-1' : ''}`}>
+                  <div className="min-w-0"><dt className="text-sm text-(--muted)">All time</dt><dd className="text-lg font-semibold dark:text-2xl dark:font-bold"><Money paise={spent} /></dd></div>
+                  <div className="min-w-0"><dt className="text-sm text-(--muted)">This month</dt><dd className="text-lg font-semibold dark:text-(--accent)"><Money paise={spentThisMonth} /></dd></div>
+                </dl>
+                {spent > 0 && <AmountRings rings={[{ fraction: spentThisMonth / spent, color: 'var(--accent)' }]} className="hidden size-20 shrink-0 dark:block" />}
+              </div>
               {spent > 0 && <>
                 <div aria-hidden="true" className="flex h-2 gap-0.5 overflow-hidden rounded-full">
                   {slices.map((x) => <span key={x.c} className={barColor(x.c)} style={{ flexGrow: x.v, flexBasis: 0 }} />)}

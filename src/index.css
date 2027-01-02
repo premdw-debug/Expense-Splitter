@@ -37,24 +37,29 @@
 
 :root.dark {
   color-scheme: dark;
-  --bg: #0b1017;
-  --surface: #152130;
-  --text: #f1f6fc;
-  --muted: #b9cadc;
-  --accent: #70e5ec;
-  --on-accent: #09252e;
-  --line: #34475c;
-  --field-line: #8299b3;
-  --hover: #223348;
-  --accent-soft: #183947;
-  --positive: #8bf0af;
-  --positive-soft: #17392c;
-  --negative: #ffb4c3;
-  --negative-soft: #442637;
-  --warning: #ffda8c;
-  --warning-soft: #45341d;
-  --danger-fill: #ffb4c3;
-  --on-danger: #3c1020;
+  --bg: #101013;
+  --shell: #151518;
+  --surface: #1c1c21;
+  --lift: #24242a;
+  --text: #f6f4f3;
+  --muted: #b4b2bd;
+  --accent: #65d6c2;
+  --on-accent: #102823;
+  --line: #343439;
+  --field-line: #777781;
+  --hover: #28282f;
+  --accent-soft: #1e3432;
+  --positive: #8ddbb0;
+  --positive-soft: #22352c;
+  --negative: #eea598;
+  --negative-soft: #3d2b2b;
+  --warning: #efc784;
+  --warning-soft: #3a3022;
+  --danger-fill: #eea598;
+  --on-danger: #331d1a;
+  --chart-track: #38383f;
+  --feature: linear-gradient(125deg, #25252b 0%, #212228 58%, #1b302e 100%);
+  --shadow-panel: 0 1px 0 rgb(255 255 255 / 0.025) inset, 0 6px 20px rgb(0 0 0 / 0.20);
 }
 
 @layer base {

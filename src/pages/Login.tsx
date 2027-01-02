@@ -45,13 +45,21 @@ export default function Login() {
 
   return (
     <div className="mx-auto grid max-w-5xl items-center gap-6 md:grid-cols-2 md:gap-8">
-      <section aria-label="About Expense Splitter" className="min-w-0 space-y-4 rounded-panel border border-(--line) bg-(--accent-soft) p-5 sm:p-8 md:p-10">
+      <section aria-label="About Expense Splitter" className="relative isolate min-w-0 space-y-4 overflow-hidden rounded-panel border border-(--line) bg-(--accent-soft) p-5 sm:p-8 md:p-10 dark:bg-(image:--feature) dark:shadow-panel dark:md:pb-32">
         <BrandMark className="size-10" />
-        <p className="max-w-md text-page font-semibold tracking-[-0.045em]">Shared expenses, without the guesswork.</p>
+        <p className="max-w-[17ch] text-page font-semibold tracking-[-0.045em] text-balance">Shared expenses made simple</p>
         <p className="max-w-sm text-sm leading-relaxed text-(--muted) sm:text-base">Keep one record of what everyone paid, how it was split, and what still needs settling.</p>
         <ul className="hidden space-y-3 border-t border-(--line) pt-4 text-sm font-medium md:block">
           {[['users', 'Track expenses by group'], ['wallet', 'See exactly who owes what'], ['check', 'Record payments and confirm receipt']].map(([icon, label]) => <li key={label} className="flex items-center gap-3"><Icon name={icon} className="size-4 text-(--accent)" />{label}</li>)}
         </ul>
+        <svg viewBox="0 0 360 108" fill="none" aria-hidden="true" className="pointer-events-none absolute right-0 bottom-0 -z-10 hidden w-[min(100%,23rem)] dark:md:block">
+          <path d="M0 84.5H360M0 48.5H360M70.5 0V108M154.5 0V108M238.5 0V108M322.5 0V108" stroke="var(--line)" strokeDasharray="3 5" />
+          <path d="M0 67h58c36 0 58-20 80-20h36c33 0 51 22 72 22h17c27 0 39-24 60-24h37" stroke="var(--field-line)" strokeWidth="1.5" />
+          <path d="M0 86h62c38 0 51-19 75-19h36c33 0 54-28 74-28h20c29 0 37-19 57-19h36" stroke="var(--accent)" strokeWidth="2" />
+          <circle cx="137" cy="67" r="4.5" fill="var(--surface)" stroke="var(--accent)" strokeWidth="2" />
+          <circle cx="247" cy="39" r="4.5" fill="var(--surface)" stroke="var(--accent)" strokeWidth="2" />
+          <circle cx="324" cy="20" r="4.5" fill="var(--accent)" />
+        </svg>
       </section>
       <div className={`${panel} min-w-0 space-y-4 p-5 sm:p-8`}>
       <div><h1 className="text-2xl font-semibold tracking-tight">Sign in</h1><p className="mt-1 text-sm text-(--muted)">Use Google or get a passwordless link by email.</p></div>
