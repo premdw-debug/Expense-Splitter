@@ -350,12 +350,14 @@ export default function Group() {
                 : 'Resolve your pending payments before leaving.'}
             </p>
           )}
-          {!isCreator && !canLeave && <ActionLink to={`/groups/${groupId}/settle`}>Go to Settle up</ActionLink>}
-          <Button tone="danger"
-            disabled={!isCreator && !canLeave}
-            onClick={() => isCreator ? setShowDelete(true) : setShowLeave(true)}>
-            {isCreator ? 'Delete group' : 'Leave group'}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {!isCreator && !canLeave && <ActionLink to={`/groups/${groupId}/settle`}>Go to Settle up</ActionLink>}
+            <Button tone="danger"
+              disabled={!isCreator && !canLeave}
+              onClick={() => isCreator ? setShowDelete(true) : setShowLeave(true)}>
+              {isCreator ? 'Delete group' : 'Leave group'}
+            </Button>
+          </div>
           <ConfirmDialog open={showDelete} title="Delete group?" action={exitGroup.isPending ? 'Deleting…' : 'Delete group'}
             disabled={exitGroup.isPending || confirmName.trim() !== group.name.trim()}
             onClose={() => { setShowDelete(false); setConfirmName('') }}
